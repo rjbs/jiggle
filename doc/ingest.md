@@ -5,6 +5,8 @@
 `ingest` is a client of a running `jiggle serve`: it uploads files and
 calls `Photo/import` (see [types.md](types.md)), as any other client could.
 It needs nothing but the server's URL, so it can run on another machine.
+The server's uploader, at `/upload/`, does the same for files dropped on
+it in a browser (see [server.md](server.md)).
 
 The server is at `--url`, or at `JIGGLE_URL` in the environment, or at
 `http://localhost:8739`, where `serve` listens if it's told nothing.  From

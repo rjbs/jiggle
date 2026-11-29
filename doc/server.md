@@ -4,13 +4,17 @@
                  [--tailnet NAME --tailnet-state DIR --allow LOGIN...]
 
 `serve` serves a library over JMAP (see [types.md](types.md)), and
-serves two pages:
+serves three pages:
 
 - `/` says how the library stands: how many photos there are of each
   visibility, what's pending, what failed to import, what's importing, and
   the server's version and the programs it uses.  It links to the editor.
 - `/editor/` is the editor, a JMAP client like any other (see `PLAN.md`).
   `/?q=…`, where it used to be, is sent there.
+- `/upload/` is the uploader: photos and videos dropped on it, or folders
+  of them, are uploaded and imported, pending, as by `ingest`, and it shows
+  how each is getting on.  Once a file's import has begun, the page can be
+  closed and the server finishes it.
 
 ## Where it listens
 
