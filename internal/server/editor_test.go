@@ -42,29 +42,34 @@ func TestEditorFiles(t *testing.T) {
 	serves(t, f, "/editor/jmap.mjs", "text/javascript", "export class Client")
 	serves(t, f, "/editor/model.mjs", "text/javascript", "export function parseQuery")
 	serves(t, f, "/editor/editor.css", "text/css", "#sheet")
+	serves(t, f, "/upload/", "text/html", `src="/upload/upload.mjs"`)
+	serves(t, f, "/upload/upload.mjs", "text/javascript", `from "/editor/jmap.mjs"`)
+	serves(t, f, "/upload/model.mjs", "text/javascript", "export function takeFromFolder")
+	serves(t, f, "/upload/upload.css", "text/css", "#drop")
 
 	// The API is still where it was.
 	serves(t, f, "/.well-known/jmap", "application/json", Capability)
 }
 
-// Every file the page asks for by name is one the server serves.
-func TestEditorFilesAreAllServed(t *testing.T) {
-	for _, name := range editorFiles {
+// Every file the pages ask for by name is one the server serves, and every
+// file of theirs is served.
+func TestPageFilesAreAllServed(t *testing.T) {
+	served := map[string]bool{}
+	for _, name := range pageFiles {
+		served[name] = true
 		if _, err := os.Stat(filepath.Join("..", "..", "share", name)); err != nil {
-			t.Errorf("the editor serves %s, and there is no such file", name)
+			t.Errorf("the server serves %s, and there is no such file", name)
 		}
 	}
-	entries, err := os.ReadDir(filepath.Join("..", "..", "share", "editor"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	served := map[string]bool{}
-	for _, name := range editorFiles {
-		served[name] = true
-	}
-	for _, entry := range entries {
-		if name := "editor/" + entry.Name(); !served[name] {
-			t.Errorf("share/%s is not served", name)
+	for _, dir := range []string{"editor", "upload"} {
+		entries, err := os.ReadDir(filepath.Join("..", "..", "share", dir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if name := dir + "/" + entry.Name(); !served[name] {
+				t.Errorf("share/%s is not served", name)
+			}
 		}
 	}
 }

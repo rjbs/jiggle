@@ -301,8 +301,8 @@ every album, including ones with nothing published; opening one is the query
 `album:SLUG`, which edits the album itself, too: its title, description,
 cover, and order.
 
-The editor edits metadata and nothing else: ingest, build, and sync
-stay on the command line.
+The editor edits metadata and nothing else: build and sync stay on the
+command line, and adding photos is `ingest`'s, or the uploader's.
 
 **Viewing and editing.**  A contact sheet of the batch, from the photos'
 renditions (which private and pending photos have too, so no build is
@@ -358,6 +358,27 @@ EXIF time come due here.
 
 **Later, maybe:** location editing on a map, dragging photos to reorder an
 album, and library-wide re-tagging.
+
+## The uploader
+
+The uploader (#36) is a page of its own, served at `/upload/`, for adding
+photos from a desktop browser: what `ingest` does, for files dropped on it.
+Each file is uploaded and imported, `pending`, and the page follows its
+import until its renditions are made; once the import has been asked for,
+closing the page loses nothing.  It edits nothing: photos are reviewed in
+the editor, as `ingest`'s are, and the page stays put after a batch, for
+the next one.
+
+* A dropped folder means its files whose names don't begin with a dot, and
+  not what's in its folders, as with `ingest`.
+* **Blob ids are opaque** to it, so nothing is hashed to skip what the
+  server has.  A file uploaded again is found out by `Photo/import`, as
+  `alreadyExists`, after it's sent.  That's not expected often enough to
+  plan for.  (`ingest` does hash, and tries the import before uploading;
+  that leans on how this server makes its blob ids.)
+* Uploads are by `XMLHttpRequest`, since `fetch` can't report the progress
+  of what it sends, two at a time, in the order dropped.
+* Phones aren't for it: an iPhone is more likely to get a native client.
 
 ## The server
 

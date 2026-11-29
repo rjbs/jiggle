@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>jiggle: upload</title>
+  <link rel="stylesheet" href="/upload/upload.css">
+</head>
+<body>
+  <header id="bar">
+    <h1><a href="/">jiggle</a></h1>
+    <span class="here">upload</span>
+    <span id="summary"></span>
+    <a href="/editor/?q=pending">Review pending</a>
+    <button id="clear" type="button" disabled>Clear finished</button>
+  </header>
+  <main>
+    <label id="drop">
+      <input id="pick" type="file" multiple>
+      <span class="big">Drop photos and videos here, or a folder of them</span>
+      <span class="small">or click to choose files.  They're imported as pending, for review in
+        the editor.</span>
+    </label>
+    <p id="problem" hidden></p>
+    <ul id="items"></ul>
+  </main>
+  <script type="module" src="/upload/upload.mjs"></script>
+</body>
+</html>

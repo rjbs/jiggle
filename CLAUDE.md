@@ -32,8 +32,9 @@ what they are: a page that comes out differently is uploaded again.
   pass doesn't prove the tools work; run `go test -v` and read the skips.
   The test that drives the editor in a browser runs only with
   `JIGGLE_PLAYWRIGHT` set to a directory where Playwright is installed.
-- The editor is JavaScript, in `share/editor`, with no build step.  Its
-  tests are run by `go test`, from `internal/server/testdata`.
+- The editor and the uploader are JavaScript, in `share/editor` and
+  `share/upload`, with no build step.  Their tests are run by `go test`,
+  from `internal/server/testdata`.
 
 ## The schema
 

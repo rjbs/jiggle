@@ -38,6 +38,7 @@
 
   <section class="actions">
     <a href="/editor/">Open the editor</a>
+    <a href="/upload/">Upload photos</a>
     {{with .Photos.pending}}<a href="/editor/?q=pending">{{.}} pending to review</a>{{end}}
     {{with .Failed}}<a class="bad" href="/editor/?q=failed">{{.}} failed to import</a>{{end}}
   </section>

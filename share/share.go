@@ -1,5 +1,5 @@
 // Package share holds the files the site is published with, its
-// stylesheet and scripts, and the editor's files.
+// stylesheet and scripts, and the files of the server's own pages.
 package share
 
 import "embed"
@@ -10,8 +10,9 @@ import "embed"
 //go:embed static
 var Static embed.FS
 
-// Editor holds the editor that the server serves, in the directory editor:
-// the page, its scripts and its stylesheet.
+// Pages holds the pages that the server serves, each with its scripts and
+// stylesheet: the editor, in the directory editor, and the uploader, in
+// upload.
 //
-//go:embed editor
-var Editor embed.FS
+//go:embed editor upload
+var Pages embed.FS
