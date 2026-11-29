@@ -18,6 +18,11 @@ site_url: https://semiotic.systems/jiggle/
 # The primary color is what tells this site apart from its siblings.
 theme:
   palette:
+    - media: "(prefers-color-scheme)"
+      primary: pink
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
     - media: "(prefers-color-scheme: light)"
       scheme: default
       primary: pink
@@ -29,7 +34,7 @@ theme:
       primary: pink
       toggle:
         icon: material/brightness-4
-        name: Switch to light mode
+        name: Switch to system preference
 
 nav:
   - Home: index.md
