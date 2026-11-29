@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rjbs/jiggle/internal/derive"
@@ -80,11 +81,16 @@ func (s *Server) kick() {
 	}
 }
 
-// Work does the work of imports until ctx is done.
+// Work does the work of imports until ctx is done, and returns once every
+// job underway has stopped.  A job stopped that way isn't recorded as a
+// failure, and is begun again from where it was by the next server.
 func (s *Server) Work(ctx context.Context) {
 	lanes := map[lane]chan job{imageLane: make(chan job), videoLane: make(chan job)}
 	done := make(chan job)
+	var workers sync.WaitGroup
+	defer workers.Wait()
 	worker := func(jobs <-chan job) {
+		defer workers.Done()
 		for {
 			select {
 			case <-ctx.Done():
@@ -100,9 +106,11 @@ func (s *Server) Work(ctx context.Context) {
 		}
 	}
 	for range s.cfg.ImageWorkers {
+		workers.Add(1)
 		go worker(lanes[imageLane])
 	}
 	for range s.cfg.VideoWorkers {
+		workers.Add(1)
 		go worker(lanes[videoLane])
 	}
 
