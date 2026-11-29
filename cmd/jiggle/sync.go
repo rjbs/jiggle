@@ -2,13 +2,10 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/rjbs/jiggle/internal/publish"
@@ -24,7 +21,7 @@ import (
 // environment, as BUNNY_STORAGE_PASSWORD and BUNNY_API_KEY.
 //
 // It refuses to run after an interrupted build, whose output may be half
-// updated.
+// updated, or while the site is being built.
 func runSync(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("sync", flag.ExitOnError)
 	dbPath := fs.String("db", "", "the database, which says where the site is published")
@@ -37,43 +34,11 @@ func runSync(ctx context.Context, args []string) error {
 	purgeAll := fs.Bool("purge-all", false, "with bunny, purge the whole pull zone from the CDN, not just what changed")
 	parse(fs, args, "db", "site")
 
-	if *manifest == "" {
-		*manifest = strings.TrimRight(*site, "/") + ".manifest.json"
-	}
-	if *record == "" {
-		*record = filepath.Join(filepath.Dir(*manifest), "bunny-uploaded.json")
-	}
-
 	s, err := store.Open(*dbPath)
 	if err != nil {
 		return err
 	}
-	config, err := publish.LoadConfig(ctx, s.DB)
-	s.Close()
-	if err != nil {
-		return err
-	}
-
-	targets := config.Targets()
-	switch {
-	case len(targets) == 0:
-		return errors.New("nothing to sync to: the database has no publish.rsync.target and no publish.bunny.zone setting")
-	case *to == "" && len(targets) > 1:
-		return errors.New("both rsync and bunny targets are configured; choose one with --to")
-	case *to == "":
-		*to = targets[0]
-	case *to != "rsync" && *to != "bunny":
-		return errors.New("--to must be rsync or bunny")
-	case !strings.Contains(strings.Join(targets, " "), *to):
-		return fmt.Errorf("the database has no %s target", *to)
-	}
-
-	if info, err := os.Stat(*site); err != nil || !info.IsDir() {
-		return fmt.Errorf("no site at %s; run jiggle build first", *site)
-	}
-	if _, err := os.Stat(*manifest + ".building"); err == nil {
-		return errors.New("the last build didn't finish, so the site may be half updated; build again first")
-	}
+	defer s.Close()
 
 	// An interrupt stops a sync where it is, with what it did recorded
 	// and purged.  A second one stops it dead.
@@ -88,37 +53,16 @@ func runSync(ctx context.Context, args []string) error {
 		fmt.Println(time.Now().Format("[15:04:05] ") + message)
 	}
 
-	if *to == "rsync" {
-		rsync := &publish.Rsync{
-			SiteDir: *site, Target: config.RsyncTarget, Command: config.RsyncCommand, DryRun: *dryRun,
-			Log: log, Stdout: os.Stdout, Stderr: os.Stderr,
-		}
-		return rsync.Sync(ctx)
-	}
-
-	bunny := &publish.Bunny{
-		SiteDir: *site, Manifest: *manifest, Record: *record,
-		Zone: config.BunnyZone, StorageURL: config.BunnyStorageURL,
-		PullZoneID: config.BunnyPullZoneID, PurgeHosts: config.BunnyPurgeHosts,
-		Password: os.Getenv("BUNNY_STORAGE_PASSWORD"), APIKey: os.Getenv("BUNNY_API_KEY"),
-		Log: log,
-	}
-	// A dry run makes no requests, so it needs no secrets.
-	if !*dryRun {
-		switch {
-		case bunny.Password == "":
-			return errors.New("no Bunny storage password: set BUNNY_STORAGE_PASSWORD")
-		case bunny.APIKey == "":
-			return errors.New("no Bunny API key: set BUNNY_API_KEY")
-		case bunny.PullZoneID == "":
-			return errors.New("the database has no publish.bunny.pull_zone_id setting")
-		}
-	}
-
-	result, err := bunny.Sync(ctx, publish.SyncOptions{DryRun: *dryRun, PurgeAll: *purgeAll})
-	if result == nil {
+	out, err := publish.Sync(ctx, publish.Request{
+		DB: s.DB, Site: *site, Manifest: *manifest, Record: *record, To: *to,
+		DryRun: *dryRun, PurgeAll: *purgeAll,
+		BunnyPassword: os.Getenv("BUNNY_STORAGE_PASSWORD"), BunnyAPIKey: os.Getenv("BUNNY_API_KEY"),
+		Log: log, Stdout: os.Stdout, Stderr: os.Stderr,
+	})
+	if out == nil || out.Bunny == nil {
 		return err
 	}
+	result := out.Bunny
 	if *dryRun {
 		for _, rel := range result.Uploaded {
 			fmt.Println("upload", rel)
