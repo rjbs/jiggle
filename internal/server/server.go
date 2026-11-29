@@ -58,7 +58,8 @@ type Config struct {
 	VideoWorkers int
 
 	// EditorDir, if set, is a copy of this repository's share directory to
-	// serve the editor's files from, in place of the ones built in.
+	// serve the editor's and the uploader's files from, in place of the
+	// ones built in.
 	EditorDir string
 
 	// Now is the clock, time.Now if nil.

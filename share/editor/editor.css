@@ -243,4 +243,5 @@ button.primary:not(:disabled) { background: var(--accent); border-color: var(--a
 /* For the editor that jiggle serves. */
 #waiting { color: var(--muted); }
 #waiting.bad, .facts .bad { color: var(--bad); }
+#upload { color: var(--accent); }
 .thumb .badges { flex-wrap: wrap; }

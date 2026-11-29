@@ -1,0 +1,116 @@
+/* The palette is the editor's; see share/editor/editor.css. */
+:root {
+  --bg: #f4f3f0;
+  --fg: #1d1d1b;
+  --muted: #6b6a66;
+  --panel: #ffffff;
+  --line: #d9d7d2;
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, 0.18);
+  --good: #15803d;
+  --bad: #b91c1c;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1b1a;
+    --fg: #ecebe7;
+    --muted: #a3a29d;
+    --panel: #262625;
+    --line: #3b3b39;
+    --accent: #60a5fa;
+    --accent-soft: rgba(96, 165, 250, 0.22);
+    --good: #4ade80;
+    --bad: #f87171;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+}
+
+a { color: var(--accent); }
+
+#bar {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  padding: 8px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+#bar h1 { font-size: 15px; margin: 0; }
+#bar h1 a { color: inherit; text-decoration: none; }
+#bar .here { color: var(--muted); }
+#summary { flex: 1; color: var(--muted); }
+
+button {
+  font: inherit;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: default; }
+
+main { max-width: 56em; margin: 0 auto; padding: 16px; }
+
+#drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 40px 16px;
+  border: 2px dashed var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  text-align: center;
+  cursor: pointer;
+}
+#drop.over { border-color: var(--accent); background: var(--accent-soft); }
+#drop input { display: none; }
+#drop .big { font-size: 18px; font-weight: 600; }
+#drop .small { color: var(--muted); max-width: 32em; }
+
+#problem { color: var(--bad); }
+
+#items { list-style: none; margin: 16px 0 0; padding: 0; }
+#items li {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+#items .thumb {
+  grid-row: span 2;
+  width: 64px;
+  height: 48px;
+  border-radius: 4px;
+  background: var(--line);
+  object-fit: cover;
+}
+#items .name { font-weight: 600; overflow-wrap: anywhere; }
+/* An import's error can go on for lines; the whole of it is the title. */
+#items .state {
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+#items progress { width: 12em; vertical-align: middle; margin-left: 0.5em; }
+#items li.done .state, #items li.exists .state { color: var(--good); }
+#items li.failed .state, #items li.unsent .state,
+#items li.unusable .state, #items li.tooLarge .state { color: var(--bad); }

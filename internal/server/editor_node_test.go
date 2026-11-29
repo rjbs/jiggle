@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -31,6 +33,16 @@ func needsNode(t *testing.T) {
 func TestEditorModel(t *testing.T) {
 	needsNode(t)
 	out, err := exec.Command("node", "--test", "testdata/model.test.mjs").CombinedOutput()
+	if err != nil {
+		t.Errorf("node --test: %v\n%s", err, out)
+	}
+}
+
+// The uploader's model, share/upload/model.mjs, is tested by
+// testdata/upload.test.mjs.
+func TestUploadModel(t *testing.T) {
+	needsNode(t)
+	out, err := exec.Command("node", "--test", "testdata/upload.test.mjs").CombinedOutput()
 	if err != nil {
 		t.Errorf("node --test: %v\n%s", err, out)
 	}
@@ -162,4 +174,87 @@ func TestEditorInABrowser(t *testing.T) {
 	photoHas(realPhoto, "rotate", `90`)
 
 	saw("errors", `[]`)
+}
+
+// TestUploadInABrowser drives the uploader in a real browser, by way of
+// testdata/upload-browser.mjs, as TestEditorInABrowser drives the editor.
+func TestUploadInABrowser(t *testing.T) {
+	if os.Getenv("JIGGLE_PLAYWRIGHT") == "" {
+		t.Skip("set JIGGLE_PLAYWRIGHT to run browser tests")
+	}
+	needsNode(t)
+
+	f := newFixture(t)
+	f.work()
+	path := filepath.Join(t.TempDir(), "photo.jpg")
+	if err := os.WriteFile(path, jpeg(t, "600", "400"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command("node", "testdata/upload-browser.mjs", f.BaseURL, path)
+	cmd.Stderr = os.Stderr
+	report, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("the browser: %v\n%s", err, report)
+	}
+	var seen struct {
+		Rows []struct {
+			Name, State, Says string
+			Href              *string
+			Thumb             bool
+		}
+		Summary       string
+		Title         string
+		AfterClear    []any `json:"after_clear"`
+		ClearDisabled bool  `json:"clear_disabled"`
+		Errors        []string
+	}
+	if err := json.Unmarshal(report, &seen); err != nil {
+		t.Fatalf("no report from the browser: %s", report)
+	}
+
+	// row checks what the page showed of one file, and gives the id of the
+	// photo it links to, if it links to one.
+	row := func(i int, name, state, says string, thumb bool) string {
+		t.Helper()
+		if i >= len(seen.Rows) {
+			t.Fatalf("no row %d: %s", i, report)
+		}
+		r := seen.Rows[i]
+		if r.Name != name || r.State != state || !strings.HasPrefix(r.Says, says) || r.Thumb != thumb {
+			t.Errorf("row %d: got %+v, want %s %s %q… thumb %v", i, r, name, state, says, thumb)
+		}
+		if r.Href == nil {
+			return ""
+		}
+		id, ok := strings.CutPrefix(*r.Href, "/editor/?q=id%3A")
+		if !ok {
+			t.Errorf("row %d links to %s", i, *r.Href)
+		}
+		return id
+	}
+
+	a := row(0, "a.jpg", "done", "imported", true)
+	b := row(1, "b.jpg", "failed", "failed to import: ", false)
+	if row(2, "notes.txt", "unusable", "not a photo or video Jiggle can use", false) != "" {
+		t.Errorf("notes.txt links to a photo")
+	}
+	if again := row(3, "a-again.jpg", "exists", "already in the library", false); again != a || a == "" {
+		t.Errorf("a-again.jpg links to %q, and a.jpg to %q", again, a)
+	}
+
+	is(t, "the summary", seen.Summary, `"1 imported, 1 already in the library, 2 not imported"`)
+	is(t, "the title", seen.Title, `"jiggle: upload"`)
+	is(t, "rows after clearing", seen.AfterClear, `[]`)
+	is(t, "clear after clearing", seen.ClearDisabled, `true`)
+	is(t, "errors", seen.Errors, `[]`)
+
+	if a != "" {
+		photo := f.get("Photo", a, "visibility", "original")
+		is(t, "a.jpg's visibility", photo["visibility"], `"pending"`)
+		is(t, "a.jpg's name", photo["original"].(map[string]any)["name"], `"a.jpg"`)
+	}
+	if b != "" {
+		is(t, "b.jpg's import failed", f.get("Photo", b, "importJob")["importJob"].(map[string]any)["error"] != nil, `true`)
+	}
 }
