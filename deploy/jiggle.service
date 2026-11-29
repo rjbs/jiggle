@@ -1,0 +1,48 @@
+# The jiggle server, as it runs on the Linux host that keeps the library.
+# Install as /etc/systemd/system/jiggle.service, then:
+#
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now jiggle
+#   journalctl -u jiggle -f
+#
+# It runs as the jiggle user, which must own the whole library: see
+# doc/server.md.  /srv/jiggle is the library, or a link to it, with the
+# database in it.  The binary is installed by `make deploy`.
+#
+# The first start logs a login URL; visit it to authorize the node, then
+# turn off key expiry for it in the tailnet's admin console.  The node's
+# state is in /var/lib/jiggle/tailnet, apart from the library, and must
+# never be copied to another machine.  The plain listener on localhost has
+# no authentication; it's for things on this host.  -- claude, 2026-11-29
+
+[Unit]
+Description=jiggle photo library server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=jiggle
+Group=jiggle
+StateDirectory=jiggle
+ExecStart=/usr/local/bin/jiggle serve \
+  --db /srv/jiggle/jiggle.sqlite \
+  --library /srv/jiggle \
+  --listen localhost:8739 \
+  --tailnet jiggle \
+  --tailnet-state /var/lib/jiggle/tailnet \
+  --allow rjbs@github
+Restart=on-failure
+RestartSec=5
+
+# Making renditions uses every processor it can, and shouldn't crowd out
+# what else the host serves.
+Nice=10
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/jiggle
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
