@@ -25,9 +25,10 @@ var tools = []tool{
 }
 
 // Tools runs each program that imports need, and returns the first line of
-// what each says its version is, by name.  The error says what's missing,
-// or too old to use: vips must be 8.15 or newer, since renditions are
-// written with keep=none, which older versions refuse.
+// what each says its version is, short of any copyright notice, by name.
+// The error says what's missing, or too old to use: vips must be 8.15 or
+// newer, since renditions are written with keep=none, which older versions
+// refuse.
 func Tools(ctx context.Context) (map[string]string, error) {
 	versions := map[string]string{}
 	var problems []string
@@ -38,6 +39,7 @@ func Tools(ctx context.Context) (map[string]string, error) {
 			continue
 		}
 		line, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+		line, _, _ = strings.Cut(line, " Copyright")
 		versions[t.name] = line
 	}
 	if v, ok := versions["vips"]; ok && !vipsIsNewEnough(v) {
