@@ -6,7 +6,8 @@ by way of [Gizmo](https://github.com/rjbs/gizmo).  There is one account,
 two object types under it: Photo and Album.  Each has the standard `/get`,
 `/changes`, `/query`, and `/set` methods, with the differences from the
 standard noted under each type.  Photo also has `/import`.  Neither has
-`/queryChanges`.
+`/queryChanges`.  A third type, Site, says how the published site is being
+built and synced, and its methods start that.
 
 Type names follow RFC 8620: `Id`, `String`, `Boolean`, `Number`,
 `UnsignedInt`, `A|null`, `A[]`, `A[B]`.  A property that is "set by the
@@ -295,6 +296,89 @@ Standard JMAP `/set` method.  A create or update that gives an album the
 slug of another is rejected with an `alreadyExists` SetError.
 
 Destroying an album does nothing to its photos.
+
+## Site
+
+The **Site** is how building and syncing the published site are going.
+There is one, whose id is `site`, and only a server told where to build the
+site has anything to say in it.  It has the following properties, all set
+by the server:
+
+- **id**: `Id`
+  Always `site`.
+- **running**: `Job|null`
+  The build or sync under way.  There's never more than one.
+- **last**: `Job|null`
+  The job last finished, of any kind, a dry run of a sync included.
+- **lastBuild**: `Job|null`
+  The build last finished.
+- **lastSync**: `Job|null`
+  The sync last finished, not counting dry runs.
+- **plan**: `Plan|null`
+  What a sync would do now.
+
+A **Job** object has the following properties:
+
+- **kind**: `String`
+  `build` or `sync`.
+- **dryRun**: `Boolean` (default: false)
+  Whether a sync is a dry run, which changes nothing.
+- **started**: `String`
+  When it started, with a UTC offset.
+- **finished**: `String|null`
+  When it finished, or null if it hasn't.
+- **error**: `String|null`
+  Why it failed, or null if it didn't.
+- **log**: `String[]`
+  What it said, a line each, the last 200 lines at most.
+
+A **Plan** object is what a dry run of a sync found, made as the server
+starts and after every job.  It has the following properties:
+
+- **made**: `String`
+  When it was made.
+- **target**: `String`
+  `bunny` or `rsync`, or empty if it isn't known.
+- **upload**: `UnsignedInt`
+  How many files a sync would upload.
+- **delete**: `UnsignedInt`
+  How many files a sync would delete.
+- **unpurged**: `UnsignedInt`
+  How many paths an earlier sync changed and didn't purge from the CDN's
+  cache, which a sync would.
+- **error**: `String|null`
+  Why there's no knowing, such as that the last build didn't finish.
+
+rsync says what it would do only in its output, so a plan for rsync has
+no numbers; a dry run's log has the output.
+
+### Site/get
+
+Standard JMAP `/get` method.  The state changes whenever anything in the
+Site does, but there is no `Site/changes`, and the event source doesn't say
+when it changes: a client that wants to follow a job asks again.
+
+### Site/build
+
+Starts a build of the site, and answers at once, before it's done.  It
+takes only `accountId`, and answers with only that.  It's refused with
+`siteBusy` if a build or sync is under way, and `notConfigured` if the
+server wasn't told where to build the site.
+
+A build reads the library as it is when the build starts.  Photos and
+albums can be changed meanwhile: the changes are in the next build.
+
+### Site/sync
+
+Starts a sync of the built site to where it's published, and answers at
+once, as `Site/build` does, refused as it is.  It takes one argument of its
+own:
+
+- **dryRun**: `Boolean` (default: false)
+  If true, nothing is changed: the job finds what a sync would do, as the
+  plan is made.
+
+A sync is refused, in its job's `error`, if the last build didn't finish.
 
 ## Blobs
 

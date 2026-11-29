@@ -4,10 +4,14 @@
     jiggle sync  --db jiggle.sqlite --site SITE [--to rsync|bunny] [--dry-run] [--purge-all]
 
 `sync` copies a built site to where it's served from.  Nothing syncs by
-itself: a build is the last look at the site before it's public.
+itself: a build is the last look at the site before it's public.  The
+server does both, when asked, as the commands do (see
+[server.md](server.md)); the commands are for doing it by hand.
 
 It refuses to run after a build that didn't finish, whose output may be
-half updated.  Build again first.
+half updated.  Build again first.  A build and a sync of the same site
+can't overlap: each takes a lock on `SITE.lock`, and refuses to start
+while the other has it.
 
 ## Where to
 
@@ -56,5 +60,10 @@ earlier syncs put there.  Only one machine should sync a site.
   whole pull zone instead.
 - A sync that fails part way, or is interrupted, has recorded and purged
   what it did.  Sync again to finish.
+- Before uploading or deleting anything, a sync writes down what it will
+  have to purge, beside the record, as `bunny-uploaded.json.unpurged`, and
+  removes that only once the purge has worked.  So a sync killed before it
+  could purge, or whose purge failed, leaves the next one to do it, even
+  if nothing else has changed.
 - A site with no manifest is refused.  It isn't taken for an empty site,
   which would mean deleting everything.

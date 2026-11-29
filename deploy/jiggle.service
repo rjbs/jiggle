@@ -9,6 +9,16 @@
 # doc/server.md.  /srv/jiggle is the library, or a link to it, with the
 # database in it.  The binary is installed by `make deploy`.
 #
+# It builds the site in /srv/jiggle/site and syncs it, when asked.  Bunny's
+# secrets are in /etc/jiggle/bunny.env, readable only by root, as
+#
+#   BUNNY_STORAGE_PASSWORD=...
+#   BUNNY_API_KEY=...
+#
+# The record of what's been uploaded to Bunny is where Perl Jiggle left it.
+# Pagefind is run by npx, which keeps it in the jiggle user's home, the
+# unit's state directory.
+#
 # The first start logs a login URL; visit it to authorize the node, then
 # turn off key expiry for it in the tailnet's admin console.  The node's
 # state is in /var/lib/jiggle/tailnet, apart from the library, and must
@@ -27,12 +37,19 @@ StateDirectory=jiggle
 ExecStart=/usr/local/bin/jiggle serve \
   --db /srv/jiggle/jiggle.sqlite \
   --library /srv/jiggle \
+  --site /srv/jiggle/site \
+  --bunny-record /srv/jiggle/.jiggle/bunny-uploaded.json \
   --listen localhost:8739 \
   --tailnet jiggle \
   --tailnet-state /var/lib/jiggle/tailnet \
   --allow rjbs@github
+EnvironmentFile=-/etc/jiggle/bunny.env
 Restart=on-failure
 RestartSec=5
+
+# A sync stopped partway purges the CDN of what it changed before the
+# server exits, and Bunny limits how fast that can go.
+TimeoutStopSec=5min
 
 # Making renditions uses every processor it can, and shouldn't crowd out
 # what else the host serves.

@@ -404,8 +404,16 @@ login, so neither needs a scheme of its own for signing in.
   server killed partway left behind; a server stopped by a signal stops
   its imports, which the next one begins again.
 
-Building, syncing, and backing up are still run by hand, as the library's
-user (#34).
+* **The server builds and syncs the site,** when a client asks (#34), so
+  that both run as the library's user without anyone arranging it, and
+  the landing page, the editor, or a native client can start them.  One
+  job runs at a time, and a lock beside the site keeps the commands out
+  too.  Editing goes on during a build, which reads the library in one
+  transaction.  There's no preview of the built site, whose links are
+  root-relative; the last look before syncing is a dry run of the sync,
+  saying what it would upload and delete.
+
+Backing up is still run by hand, as the library's user (#37).
 
 ## What came from Flickr
 

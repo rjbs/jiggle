@@ -396,3 +396,25 @@ func TestFeedDiscoveryLinkNamesTheSitePlainly(t *testing.T) {
 		`href="/feed.xml" title="rjbs's &quot;photos&quot; &amp; more">`,
 		`<title>rjbs&#39;s &quot;photos&quot; &amp; more</title>`)
 }
+
+// A build refuses to start while the site is locked, by a sync, say, and
+// leaves the lock free when it's done.
+func TestBuildTakesTheLock(t *testing.T) {
+	f := newFixture(t)
+	release, err := Lock(f.out())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = Build(context.Background(), Options{DB: filepath.Join(f.dir, "jiggle.sqlite"), Library: f.dir, Out: f.out()})
+	if err == nil || !strings.Contains(err.Error(), "under way") {
+		t.Errorf("building a locked site: %v", err)
+	}
+	release()
+
+	f.build()
+	again, err := Lock(f.out())
+	if err != nil {
+		t.Fatalf("locking after a build: %v", err)
+	}
+	again()
+}

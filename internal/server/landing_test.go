@@ -1,7 +1,9 @@
 package server
 
 import (
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -55,4 +57,32 @@ func TestEditorMoved(t *testing.T) {
 	f := newFixture(t)
 	redirects(t, f, "/?q=pending", "/editor/?q=pending")
 	redirects(t, f, "/?q=album%3Atrip", "/editor/?q=album%3Atrip")
+}
+
+func TestLandingOfTheSite(t *testing.T) {
+	serves(t, newFixture(t), "/", "text/html", `<h2>Server</h2>`)
+	if body := fetch(t, newFixture(t), "/"); strings.Contains(body, "The site") {
+		t.Errorf("a server that doesn't build shows the site")
+	}
+
+	f := publishingFixture(t)
+	serves(t, f, "/", "text/html", `<dt>Last build</dt><dd>not since the server started</dd>`)
+	f.starts("Site/build", nil, "")
+	f.settledSite()
+	serves(t, f, "/", "text/html", `<dt>Last build</dt><dd><span class="good">done</span> at`)
+	serves(t, f, "/", "text/html", `to upload, 0 to delete`)
+	serves(t, f, "/", "text/html", `data-confirm="Publish: upload`)
+	serves(t, f, "/", "text/html", `public photo(s)`)
+}
+
+// fetch gives the body of a GET of path.
+func fetch(t *testing.T, f *fixture, path string) string {
+	t.Helper()
+	res, err := http.Get(f.BaseURL + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	return string(body)
 }

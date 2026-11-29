@@ -2,6 +2,7 @@ package site
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/rjbs/gizmo/sqlitekit"
 
 	"github.com/rjbs/jiggle/internal/derive"
+	"github.com/rjbs/jiggle/internal/flock"
 	"github.com/rjbs/jiggle/internal/store"
 	"github.com/rjbs/jiggle/share"
 )
@@ -44,16 +46,41 @@ type Options struct {
 	Log func(string)
 }
 
+// Lock takes the site in the directory out for one build or sync, and
+// returns a function that gives it up.  It fails, without waiting, if a
+// build or sync of the site is under way.  The lock is on a file beside the
+// site, not in it, where a build would prune it.
+//
+// Editing the library needn't wait for either: a build reads the database
+// in one transaction, and a sync reads only the built site.
+func Lock(out string) (release func(), err error) {
+	release, err = flock.Take(strings.TrimRight(out, "/") + ".lock")
+	if errors.Is(err, flock.ErrHeld) {
+		return nil, fmt.Errorf("a build or sync of %s is under way", out)
+	}
+	return release, err
+}
+
 // Build renders the entire site into the output directory, then removes
 // anything left there from earlier builds that this one didn't produce.
 //
 // The renditions must already exist.  The database is read in a single
-// transaction, so the site is of the library at one moment.
+// transaction, so the site is of the library at one moment.  The site is
+// locked while it's built; see Lock.
 func Build(ctx context.Context, opts Options) error {
 	b := &builder{opts: opts}
 	if opts.Manifest == "" {
 		b.opts.Manifest = strings.TrimRight(opts.Out, "/") + ".manifest.json"
 	}
+
+	if err := os.MkdirAll(filepath.Dir(filepath.Clean(opts.Out)), 0o755); err != nil {
+		return err
+	}
+	release, err := Lock(opts.Out)
+	if err != nil {
+		return err
+	}
+	defer release()
 
 	lib, err := b.load(ctx)
 	if err != nil {

@@ -1,7 +1,7 @@
 # Running the server
 
-    jiggle serve --db FILE --library DIR [--listen ADDR]
-                 [--tailnet NAME --tailnet-state DIR --allow LOGIN...]
+    jiggle serve --db FILE --library DIR [--site DIR [--bunny-record FILE]]
+                 [--listen ADDR] [--tailnet NAME --tailnet-state DIR --allow LOGIN...]
 
 `serve` serves a library over JMAP (see [types.md](types.md)), and
 serves three pages:
@@ -9,12 +9,37 @@ serves three pages:
 - `/` says how the library stands: how many photos there are of each
   visibility, what's pending, what failed to import, what's importing, and
   the server's version and the programs it uses.  It links to the editor.
+  With `--site`, it also builds and syncs the site (below).
 - `/editor/` is the editor, a JMAP client like any other (see `PLAN.md`).
   `/?q=…`, where it used to be, is sent there.
 - `/upload/` is the uploader: photos and videos dropped on it, or folders
   of them, are uploaded and imported, pending, as by `ingest`, and it shows
   how each is getting on.  Once a file's import has begun, the page can be
   closed and the server finishes it.
+
+## Building and syncing
+
+With `--site`, the server builds the site in that directory, and syncs it
+to where it's published (see [publishing.md](publishing.md)), when a
+client asks, by `Site/build` and `Site/sync` (see [types.md](types.md)).
+The landing page has buttons for them: Build, Try a sync, and Sync.
+
+- **One job at a time.**  A build or sync can't start while another is
+  under way, and neither can `jiggle build` or `jiggle sync` on the same
+  site, by a lock on `SITE.lock`.
+- **Editing goes on during a build.**  A build reads the library as it
+  was when it started, and what's changed meanwhile is in the next.
+- **The last look is the plan:** after every job, and as it starts, the
+  server does a dry run of a sync, and the landing page says what a sync
+  would upload and delete.  Sync asks first, saying so.
+- **Bunny's secrets** are `BUNNY_STORAGE_PASSWORD` and `BUNNY_API_KEY`
+  in the server's environment.  Without them, a dry run works, and a sync
+  fails saying what's missing.  `--bunny-record` is the record of what's
+  been uploaded, if not `bunny-uploaded.json` beside the site's manifest.
+- **The search index** is built by Pagefind, by `npx`, which keeps it in
+  the server's user's home; the first build needs the network.
+- **Stopping the server** stops a build, which the next build checks the
+  site after, and a sync, which first purges what it changed.
 
 ## Where it listens
 
@@ -60,9 +85,16 @@ as `jiggle`.  The file says how to install it.  `make deploy` runs the
 tests, builds Jiggle, installs it as `/usr/local/bin/jiggle`, and restarts
 the service.
 
+The unit builds the site in `/srv/jiggle/site`, and reads Bunny's secrets
+from `/etc/jiggle/bunny.env`, which should be readable only by root:
+
+    BUNNY_STORAGE_PASSWORD=...
+    BUNNY_API_KEY=...
+
 **The `jiggle` user owns the whole library**, and everything that writes
-to it must run as that user: `build`, `sync`, `backup`, and `sqlite3` when
-changing a setting.  Anyone can read the library, but:
+to it must run as that user: the server, and `build`, `sync`, `backup`, and
+`sqlite3` when changing a setting, if they're run by hand.  Anyone can read
+the library, but:
 
 - `build` hardlinks renditions into the site, and where
   `fs.protected_hardlinks` is set (as it is by default on Debian), only a
@@ -76,7 +108,7 @@ So, for example:
 
     sudo -u jiggle jiggle backup --db /srv/jiggle/jiggle.sqlite --to DIR
 
-Running these from systemd instead is #34.
+Backing up on a timer is #37.
 
 ### Setting it up
 

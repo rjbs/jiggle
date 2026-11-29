@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
+
+	"github.com/rjbs/jiggle/internal/flock"
 )
 
 // What a server needs of its library before it begins, and doesn't need of
@@ -19,23 +20,12 @@ const LockFile = "serve.lock"
 // it up.  It fails if another server has it.  Two servers of one library
 // would both work on its imports, and each would take what the other has
 // left in its staging directories for leftovers.
-//
-// The lock is an flock, so it's given up when the process ends, however it
-// ends, and the file left behind means nothing.
 func Lock(library string) (unlock func(), err error) {
-	path := filepath.Join(library, LockFile)
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
-	if err != nil {
-		return nil, err
+	unlock, err = flock.Take(filepath.Join(library, LockFile))
+	if errors.Is(err, flock.ErrHeld) {
+		return nil, fmt.Errorf("another server is serving the library %s", library)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, fmt.Errorf("another server is serving the library %s", library)
-		}
-		return nil, fmt.Errorf("locking %s: %w", path, err)
-	}
-	return func() { f.Close() }, nil
+	return unlock, err
 }
 
 // staging is the directories, relative to the library, that files are

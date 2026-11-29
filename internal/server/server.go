@@ -70,6 +70,22 @@ type Config struct {
 	Version string
 	Tools   map[string]string
 
+	// DBPath is the database's file, which the site is built from.  Site
+	// is the directory the site is built in, and if it's empty, the
+	// server doesn't build or sync.  Record is Bunny's record of what's
+	// been uploaded, bunny-uploaded.json beside the site's manifest if
+	// empty.  BunnyPassword and BunnyAPIKey are Bunny's secrets; see
+	// publish.Request.
+	DBPath        string
+	Site          string
+	Record        string
+	BunnyPassword string
+	BunnyAPIKey   string
+
+	// NoSearch builds the site without its search index, which needs
+	// Pagefind.  It's for tests.
+	NoSearch bool
+
 	Log *slog.Logger
 }
 
@@ -85,6 +101,8 @@ type Server struct {
 	wake chan struct{}
 
 	started time.Time
+
+	pub publisher
 }
 
 // The most a request may ask for at once.  A library is some tens of
@@ -126,6 +144,7 @@ func New(cfg Config) (*Server, error) {
 	dir := auth.Solo(cfg.Username, cfg.AccountID)
 
 	s := &Server{cfg: cfg, store: cfg.Store, dir: dir, broker: push.NewBroker(), guard: httpd.NewGuard(), wake: make(chan struct{}, 1), started: cfg.Now()}
+	s.pub.jobs = make(chan *Job, 1)
 
 	// The broker is told the states as they stand, so that the first
 	// change published is taken for the one change it is, and not for a
@@ -181,6 +200,9 @@ func (s *Server) Handler() http.Handler {
 		"Album/changes": (*Server).albumChanges,
 		"Album/set":     (*Server).albumSet,
 		"Album/query":   (*Server).albumQuery,
+		"Site/get":      (*Server).siteGet,
+		"Site/build":    (*Server).siteBuild,
+		"Site/sync":     (*Server).siteSync,
 	} {
 		p.Register(name, Capability, auth.ForAccount(find, method))
 	}

@@ -1,7 +1,7 @@
 // Command jiggle is jiggle: its server and its tools.
 //
 //	jiggle build --db FILE --library DIR --out DIR [--no-search] [--verify]
-//	jiggle serve --db FILE --library DIR [--listen ADDR] [--tailnet NAME ...]
+//	jiggle serve --db FILE --library DIR [--site DIR] [--listen ADDR] [--tailnet NAME ...]
 //	jiggle backup --db FILE --to DIR [--keep N]
 //	jiggle sync --db FILE --site DIR [--to rsync|bunny] [--dry-run] [--purge-all]
 //	jiggle ingest [--url URL] [--no-wait] [--discard-failed] FILE-OR-DIR...

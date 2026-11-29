@@ -12,7 +12,20 @@ import (
 //go:embed landing.html
 var landingSource string
 
-var landingPage = template.Must(template.New("landing").Parse(landingSource))
+var landingPage = template.Must(template.New("landing").Funcs(template.FuncMap{
+	"when": func(t any) string {
+		switch t := t.(type) {
+		case time.Time:
+			return t.Format("2006-01-02 15:04:05")
+		case *time.Time:
+			if t != nil {
+				return t.Format("2006-01-02 15:04:05")
+			}
+		}
+		return ""
+	},
+	"tail": func(n int, lines []string) []string { return lines[max(0, len(lines)-n):] },
+}).Parse(landingSource))
 
 // landing is what the landing page shows: the state of the library, and of
 // the server.  It's the server's own page, not a JMAP client like the
@@ -35,6 +48,13 @@ type landing struct {
 	Started time.Time
 	Uptime  time.Duration
 	Tools   []tool
+
+	// Publishing is whether the server builds and syncs the site, and
+	// Site is how that's going.  AccountID is for the page's buttons,
+	// which start jobs by JMAP.
+	Publishing bool
+	Site       Site
+	AccountID  string
 }
 
 type tool struct{ Name, Version string }
@@ -61,7 +81,11 @@ func (s *Server) landing(r *http.Request) (*landing, error) {
 		Version: s.cfg.Version,
 		Started: s.started,
 		Uptime:  s.cfg.Now().Sub(s.started).Round(time.Second),
+
+		Publishing: s.cfg.Site != "",
+		AccountID:  s.cfg.AccountID,
 	}
+	l.Site, _ = s.pub.snapshot()
 	for _, name := range slices.Sorted(maps.Keys(s.cfg.Tools)) {
 		l.Tools = append(l.Tools, tool{name, s.cfg.Tools[name]})
 	}

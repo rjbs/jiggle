@@ -41,6 +41,8 @@ func runServe(ctx context.Context, args []string) error {
 	tailnetState := fs.String("tailnet-state", "", "the directory the tailnet node keeps its state in; never copy it to another machine")
 	tailnetHTTP := fs.Bool("tailnet-http", false, "serve the tailnet in plain HTTP on port 80, not HTTPS on 443")
 	tailnetVerbose := fs.Bool("tailnet-verbose", false, "log everything tsnet says")
+	siteDir := fs.String("site", "", "build the site in this directory, and sync it, when a client asks; without it, the server does neither")
+	record := fs.String("bunny-record", "", "with --site, Bunny's record of what's been uploaded (default bunny-uploaded.json, beside the site's manifest)")
 	editorDir := fs.String("editor-dir", "", "serve the editor and the uploader from this copy of the repository's share directory, not the one built in")
 	var allow listFlag
 	fs.Var(&allow, "allow", "a tailnet login allowed in, like someone@github; repeatable, and needed with --tailnet")
@@ -84,7 +86,12 @@ func runServe(ctx context.Context, args []string) error {
 	}
 	defer s.Close()
 
-	srv, err := server.New(server.Config{Store: s, Library: *library, BaseURL: *baseURL, EditorDir: *editorDir, Log: logger, Version: version(), Tools: tools})
+	srv, err := server.New(server.Config{
+		Store: s, DBPath: *dbPath, Library: *library, BaseURL: *baseURL, EditorDir: *editorDir,
+		Site: *siteDir, Record: *record,
+		BunnyPassword: os.Getenv("BUNNY_STORAGE_PASSWORD"), BunnyAPIKey: os.Getenv("BUNNY_API_KEY"),
+		Log: logger, Version: version(), Tools: tools,
+	})
 	if err != nil {
 		return err
 	}
@@ -92,6 +99,7 @@ func runServe(ctx context.Context, args []string) error {
 	var background sync.WaitGroup
 	background.Go(func() { srv.Watch(ctx) })
 	background.Go(func() { srv.Work(ctx) })
+	background.Go(func() { srv.Publish(ctx) })
 	handler := endStreams(ctx, srv.Handler())
 
 	// Each listener runs until it fails or the server is told to stop.  The
@@ -144,7 +152,9 @@ func runServe(ctx context.Context, args []string) error {
 
 	// Requests underway get a few seconds to finish.  An upload cut off
 	// is sent again whole by the next ingest, and imports underway stop,
-	// to be begun again by the next server.
+	// to be begun again by the next server.  A build stops, and the next
+	// checks what it left; a sync stops after purging what it did, which
+	// can take a while, so the unit allows for it.
 	grace, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for _, hs := range servers {
