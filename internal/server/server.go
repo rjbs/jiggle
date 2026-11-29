@@ -64,6 +64,11 @@ type Config struct {
 	// Now is the clock, time.Now if nil.
 	Now func() time.Time
 
+	// Version is the server's version, and Tools the versions of the
+	// programs it uses, by name, for the landing page to show.
+	Version string
+	Tools   map[string]string
+
 	Log *slog.Logger
 }
 
@@ -77,6 +82,8 @@ type Server struct {
 
 	// wake is sent to when there may be imports to work on.
 	wake chan struct{}
+
+	started time.Time
 }
 
 // The most a request may ask for at once.  A library is some tens of
@@ -117,7 +124,7 @@ func New(cfg Config) (*Server, error) {
 	// the listener.
 	dir := auth.Solo(cfg.Username, cfg.AccountID)
 
-	s := &Server{cfg: cfg, store: cfg.Store, dir: dir, broker: push.NewBroker(), guard: httpd.NewGuard(), wake: make(chan struct{}, 1)}
+	s := &Server{cfg: cfg, store: cfg.Store, dir: dir, broker: push.NewBroker(), guard: httpd.NewGuard(), wake: make(chan struct{}, 1), started: cfg.Now()}
 
 	// The broker is told the states as they stand, so that the first
 	// change published is taken for the one change it is, and not for a

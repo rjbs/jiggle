@@ -9,17 +9,17 @@ import (
 )
 
 // editorFiles are the editor's files, by the path each is served at, as
-// paths in share.Editor.  The page itself is served at /.
+// paths in share.Editor.  The page itself is served at /editor/.
 var editorFiles = map[string]string{
-	"/{$}":               "editor/index.html",
+	"/editor/{$}":        "editor/index.html",
 	"/editor/editor.css": "editor/editor.css",
 	"/editor/editor.mjs": "editor/editor.mjs",
 	"/editor/jmap.mjs":   "editor/jmap.mjs",
 	"/editor/model.mjs":  "editor/model.mjs",
 }
 
-// withEditor serves the editor's page and its files, and gives every other
-// request to next.  The editor is a JMAP client like any other: the page
+// withEditor serves the editor's page and its files, and the landing page
+// at /, and gives every other request to next.  The editor is a JMAP client like any other: the page
 // has nothing in it but what it gets from the API.
 //
 // The files are the ones built into the program, or, with an EditorDir,
@@ -37,6 +37,15 @@ func (s *Server) withEditor(next http.Handler) http.Handler {
 			http.ServeFileFS(w, r, files, name)
 		})
 	}
+	// The editor was once at /, and ingest gave its URL as /?q=pending.
+	// -- claude, 2026-11-29
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawQuery != "" {
+			http.Redirect(w, r, "/editor/?"+r.URL.RawQuery, http.StatusMovedPermanently)
+			return
+		}
+		s.serveLanding(w, r)
+	})
 	mux.Handle("/", next)
 	return mux
 }

@@ -52,7 +52,7 @@ async function elsewhere(id, patch) {
 }
 
 // The album list.
-await page.goto(url);
+await page.goto(`${url}/editor/`);
 await page.waitForSelector("#sheet.albums .album");
 seen.albums = await page.$$eval(".album .title", ns => ns.map(n => n.textContent));
 seen.album_counts = await page.$$eval(".album .counts", ns => ns.map(n => n.textContent));

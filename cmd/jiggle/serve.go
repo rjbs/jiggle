@@ -84,7 +84,7 @@ func runServe(ctx context.Context, args []string) error {
 	}
 	defer s.Close()
 
-	srv, err := server.New(server.Config{Store: s, Library: *library, BaseURL: *baseURL, EditorDir: *editorDir, Log: logger})
+	srv, err := server.New(server.Config{Store: s, Library: *library, BaseURL: *baseURL, EditorDir: *editorDir, Log: logger, Version: version(), Tools: tools})
 	if err != nil {
 		return err
 	}
