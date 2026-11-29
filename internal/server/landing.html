@@ -4,16 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>jiggle{{with .Title}}: {{.}}{{end}}</title>
+  {{if .Site.Running}}<meta http-equiv="refresh" content="2">{{end}}
   <style>
     :root {
       --bg: #f4f3f0; --fg: #1d1d1b; --muted: #6b6a66; --panel: #ffffff;
-      --line: #d9d7d2; --accent: #2563eb; --bad: #b91c1c;
+      --line: #d9d7d2; --accent: #2563eb; --bad: #b91c1c; --good: #15803d;
       color-scheme: light;
     }
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: #1b1b1a; --fg: #ecebe7; --muted: #a3a29d; --panel: #262625;
-        --line: #3b3b39; --accent: #60a5fa; --bad: #f87171;
+        --line: #3b3b39; --accent: #60a5fa; --bad: #f87171; --good: #4ade80;
         color-scheme: dark;
       }
     }
@@ -31,6 +32,18 @@
     dt { color: var(--muted); }
     dd { margin: 0; overflow-wrap: anywhere; }
     .bad { color: var(--bad); }
+    .good { color: var(--good); }
+    button {
+      font: inherit; padding: 5px 12px; margin-right: 0.5em; border: 1px solid var(--line);
+      border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .buttons { margin-top: 12px; }
+    pre {
+      margin: 12px 0 0; padding: 8px; max-height: 20em; overflow: auto; background: var(--bg);
+      border-radius: 6px; font: 12px/1.4 ui-monospace, Menlo, monospace; white-space: pre-wrap;
+    }
   </style>
 </head>
 <body>
@@ -57,6 +70,60 @@
     </dl>
   </section>
 
+  {{if .Publishing}}
+  <h2>The site</h2>
+  <section id="site">
+    <dl>
+      {{with .Site.Running}}
+      <dt>Now</dt><dd>{{if eq .Kind "build"}}building{{else if .DryRun}}trying a sync{{else}}syncing{{end}}, since {{when .Started}}</dd>
+      {{end}}
+      <dt>Last build</dt><dd>{{template "job" .Site.LastBuild}}</dd>
+      <dt>Last sync</dt><dd>{{template "job" .Site.LastSync}}</dd>
+      {{with .Site.Plan}}
+      <dt>To publish</dt><dd>
+        {{if .Error}}<span class="bad">{{.Error}}</span>
+        {{else if ne .Target "bunny"}}rsync says what it would do only as it does it: try a sync to see
+        {{else if or .Upload .Delete .Unpurged}}{{.Upload}} to upload, {{.Delete}} to delete{{if .Unpurged}}, and {{.Unpurged}} left to purge by an earlier sync{{end}}
+        {{else}}nothing: the published site is this build{{end}}
+      </dd>
+      {{end}}
+    </dl>
+    <div class="buttons">
+      {{$busy := .Site.Running}}
+      <button type="button" data-method="Site/build" {{if $busy}}disabled{{end}}>Build</button>
+      <button type="button" data-method="Site/sync" data-dry-run {{if $busy}}disabled{{end}}>Try a sync</button>
+      <button type="button" class="primary" data-method="Site/sync"
+        {{with .Site.Plan}}{{if eq .Target "bunny"}}data-confirm="Publish: upload {{.Upload}} and delete {{.Delete}}?"{{end}}{{end}}
+        {{if or $busy (and .Site.Plan .Site.Plan.Error)}}disabled{{end}}>Sync</button>
+    </div>
+    {{with or .Site.Running .Site.Last}}
+    <pre>{{range tail 40 .Log}}{{.}}
+{{end}}</pre>
+    {{end}}
+  </section>
+  <script>
+    // The buttons start jobs by the same JMAP methods any client would.
+    for (const b of document.querySelectorAll("#site button[data-method]")) {
+      b.addEventListener("click", async () => {
+        if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
+        const args = { accountId: {{.AccountID}} };
+        if ("dryRun" in b.dataset) args.dryRun = true;
+        const res = await fetch("/jmap/api", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            using: [ "urn:ietf:params:jmap:core", "https://semiotic.systems/jmap/jiggle" ],
+            methodCalls: [ [ b.dataset.method, args, "0" ] ],
+          }),
+        });
+        const answer = res.ok ? (await res.json()).methodResponses[0] : [ "error", { description: `the server answered ${res.status}` } ];
+        if (answer[0] === "error") alert(answer[1].description || answer[1].type);
+        location.reload();
+      });
+    }
+  </script>
+  {{end}}
+
   <h2>Server</h2>
   <section>
     <dl>
@@ -68,3 +135,7 @@
   </section>
 </body>
 </html>
+{{define "job"}}{{if not .}}not since the server started
+{{- else if not .Finished}}under way
+{{- else if .Error}}<span class="bad">failed</span> at {{when .Finished}}: {{.Error}}
+{{- else}}<span class="good">done</span> at {{when .Finished}}{{end}}{{end}}

@@ -258,3 +258,42 @@ func TestUploadInABrowser(t *testing.T) {
 		is(t, "b.jpg's import failed", f.get("Photo", b, "importJob")["importJob"].(map[string]any)["error"] != nil, `true`)
 	}
 }
+
+// TestLandingInABrowser presses the landing page's buttons for building and
+// syncing, by way of testdata/landing-browser.mjs.
+func TestLandingInABrowser(t *testing.T) {
+	if os.Getenv("JIGGLE_PLAYWRIGHT") == "" {
+		t.Skip("set JIGGLE_PLAYWRIGHT to run browser tests")
+	}
+	needsNode(t)
+
+	f := publishingFixture(t)
+	cmd := exec.Command("node", "testdata/landing-browser.mjs", f.BaseURL)
+	cmd.Stderr = os.Stderr
+	report, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("the browser: %v\n%s", err, report)
+	}
+	var seen map[string]any
+	if err := json.Unmarshal(report, &seen); err != nil {
+		t.Fatalf("no report from the browser: %s", report)
+	}
+	saw := func(key, want string) {
+		t.Helper()
+		is(t, key, seen[key], want)
+	}
+
+	saw("before", `"not since the server started"`)
+	saw("built", `"done"`)
+	saw("log_says_built", `true`)
+	if plan, _ := seen["plan"].(string); !strings.Contains(plan, "to upload, 0 to delete") {
+		t.Errorf("the plan: %q", plan)
+	}
+	if dialogs, _ := seen["dialogs"].([]any); len(dialogs) != 1 || !strings.HasPrefix(dialogs[0].(string), "Publish: upload ") {
+		t.Errorf("the dialogs: %v", seen["dialogs"])
+	}
+	if synced, _ := seen["synced"].(string); !strings.Contains(synced, "no Bunny storage password") {
+		t.Errorf("the sync: %q", synced)
+	}
+	saw("errors", `[]`)
+}
