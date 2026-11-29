@@ -1,0 +1,36 @@
+# The theme and Markdown settings, and what is in extra_css, come from
+# imprint, which every Semiotic Systems site shares; see its README.  This
+# file must not give a list that imprint's does, like theme.features or
+# markdown_extensions, which would replace imprint's without complaint.
+INHERIT: ../../../semiotic-imprint/config/base.yml
+
+site_name: Jiggle
+site_description: >-
+  Jiggle keeps a library of photos and publishes it as a static web site.
+  This site documents the JMAP object types it defines.
+
+# The 404 page can be served at any depth, so it alone needs the site's path
+# to find its style sheets, and it takes that from here.  Every other page
+# links relatively.  If the site moves, change this, or the 404 page comes
+# out unstyled.
+site_url: https://semiotic.systems/jiggle/
+
+# The primary color is what tells this site apart from its siblings.
+theme:
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: pink
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: pink
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+nav:
+  - Home: index.md
+  - The JMAP types: types.md
