@@ -59,6 +59,11 @@ type Writer struct {
 // Stats counts what a Writer did.
 type Stats struct {
 	Written, Unchanged, Linked, Pruned int
+
+	// Copied is how many files couldn't be hardlinked, and were copied
+	// instead.  CopiedBecause is why the first of them couldn't be.
+	Copied        int
+	CopiedBecause error
 }
 
 // record is what the manifest says of one path: the SHA-1 of content that
@@ -174,7 +179,8 @@ func (w *Writer) WriteFile(rel string, content []byte) error {
 // The key should change whenever the source is replaced, and the link is
 // remade when it does: a replaced file is a new file, and an old hardlink
 // would go on showing the old one.  If hardlinking fails (say, because the
-// output is on another filesystem), the file is copied instead.
+// output is on another filesystem), the file is copied instead, and counted
+// in Stats.Copied.
 func (w *Writer) LinkFile(rel, source, key string) error {
 	// The source is recorded relative to the output directory, so that
 	// the whole library can move without every link looking changed.
@@ -216,10 +222,15 @@ func (w *Writer) LinkFile(rel, source, key string) error {
 			return err
 		}
 	}
-	if os.Link(source, dest) != nil {
+	if err := os.Link(source, dest); err != nil {
 		if err := copyFile(source, dest); err != nil {
 			return err
 		}
+		w.Stats.Copied++
+		if w.Stats.CopiedBecause == nil {
+			w.Stats.CopiedBecause = err
+		}
+		return nil
 	}
 	w.Stats.Linked++
 	return nil
