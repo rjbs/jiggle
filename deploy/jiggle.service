@@ -3,7 +3,7 @@
 #
 #   sudo systemctl daemon-reload
 #   sudo systemctl enable --now jiggle
-#   journalctl -u jiggle -f
+#   sudo journalctl -u jiggle -f
 #
 # It runs as the `jiggle` user, which must own the whole library: see
 # doc/server.md.  /srv/jiggle is the library, or a link to it, with the
