@@ -65,6 +65,14 @@ import (
 // With PurgeAll, the whole pull zone is purged instead, which is one
 // request.
 //
+// A path recorded as uploaded or deleted is never purged by a later sync,
+// so a sync that stops between recording and purging, killed or because
+// the purge failed, would leave the CDN serving what was replaced or
+// removed, for as long as it keeps things.  So before anything is uploaded
+// or deleted, what will need purging is written to Unpurged, which is
+// removed only once the purge has worked, and every sync purges what an
+// earlier one left there.
+//
 // This is Perl jiggle's Jiggle::Sync::Bunny, and reads and writes the same
 // record, so either can carry on from the other.
 type Bunny struct {
@@ -74,6 +82,11 @@ type Bunny struct {
 	SiteDir  string
 	Manifest string
 	Record   string
+
+	// Unpurged is the paths changed or about to be, which the CDN's cache
+	// may still need purging of: the record's name with ".unpurged"
+	// added, if empty.
+	Unpurged string
 
 	// Zone is the storage zone, Password its password, and StorageURL
 	// the storage API of its region.
@@ -150,6 +163,10 @@ type SyncResult struct {
 	Deleted   []string
 	Purged    int
 	PurgedAll bool
+
+	// Unpurged is what an earlier sync left to be purged, which this one
+	// purges.
+	Unpurged []string
 }
 
 func (b *Bunny) defaults() {
@@ -183,6 +200,70 @@ func (b *Bunny) defaults() {
 	if b.HTTP == nil {
 		b.HTTP = &http.Client{Timeout: 10 * time.Minute}
 	}
+	if b.Unpurged == "" {
+		b.Unpurged = b.Record + ".unpurged"
+	}
+}
+
+type unpurgedFile struct {
+	Version int      `json:"version"`
+	Paths   []string `json:"paths"`
+}
+
+// loadUnpurged reads what an earlier sync left to be purged.
+func (b *Bunny) loadUnpurged() ([]string, error) {
+	data, err := os.ReadFile(b.Unpurged)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var file unpurgedFile
+	if err := json.Unmarshal(data, &file); err != nil {
+		return nil, fmt.Errorf("%s: %w", b.Unpurged, err)
+	}
+	return file.Paths, nil
+}
+
+// saveUnpurged writes what is to be purged, whole, and then puts it in
+// place; with nothing to purge, it removes the file.
+func (b *Bunny) saveUnpurged(paths []string) error {
+	if len(paths) == 0 {
+		err := os.Remove(b.Unpurged)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	data, err := json.Marshal(unpurgedFile{Version: 1, Paths: paths})
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(b.Unpurged), 0o755); err != nil {
+		return err
+	}
+	partial := b.Unpurged + ".partial"
+	if err := os.WriteFile(partial, data, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(partial, b.Unpurged)
+}
+
+// union gives every path in the lists, once each, in order.
+func union(lists ...[]string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, l := range lists {
+		for _, p := range l {
+			if !seen[p] {
+				seen[p] = true
+				out = append(out, p)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func loadEntries(path string) (map[string]entry, error) {
@@ -307,18 +388,35 @@ func (b *Bunny) Sync(ctx context.Context, opts SyncOptions) (*SyncResult, error)
 	if err != nil {
 		return nil, err
 	}
-	result := &SyncResult{Uploaded: p.upload, Deleted: p.delete}
+	unpurged, err := b.loadUnpurged()
+	if err != nil {
+		return nil, err
+	}
+	result := &SyncResult{Uploaded: p.upload, Deleted: p.delete, Unpurged: unpurged}
 	if opts.DryRun {
 		return result, nil
 	}
+	if len(unpurged) > 0 {
+		b.Log(fmt.Sprintf("%d path(s) changed by an earlier sync haven't been purged; they will be", len(unpurged)))
+	}
 	if len(p.upload) == 0 && len(p.delete) == 0 {
-		if opts.PurgeAll {
+		switch {
+		case opts.PurgeAll:
 			if err := b.purgeAll(ctx); err != nil {
 				return result, err
 			}
 			result.PurgedAll = true
+		case len(unpurged) > 0:
+			if result.Purged, err = b.purge(ctx, unpurged); err != nil {
+				return result, err
+			}
+		default:
+			return result, nil
 		}
-		return result, nil
+		return result, b.saveUnpurged(nil)
+	}
+	if err := b.saveUnpurged(union(unpurged, p.upload, p.delete)); err != nil {
+		return result, fmt.Errorf("saving what will need purging: %w", err)
 	}
 
 	saved := 0
@@ -401,7 +499,14 @@ func (b *Bunny) Sync(ctx context.Context, opts SyncOptions) (*SyncResult, error)
 		err = b.purgeAll(ctx)
 		result.PurgedAll = err == nil
 	} else {
-		result.Purged, err = b.purge(ctx, append(append([]string{}, result.Uploaded...), result.Deleted...))
+		result.Purged, err = b.purge(ctx, union(unpurged, result.Uploaded, result.Deleted))
+	}
+	// What failed to upload or delete wasn't changed, and needs no
+	// purge; what was changed has been purged, unless the purge failed.
+	if err == nil {
+		if e := b.saveUnpurged(nil); e != nil {
+			err = fmt.Errorf("removing the list of what needed purging: %w", e)
+		}
 	}
 
 	if stopped != nil {
@@ -772,8 +877,8 @@ func (b *Bunny) purge(ctx context.Context, changed []string) (int, error) {
 		return b.purgeRequest(ctx, b.APIURL+"/purge?"+query.Encode())
 	})
 	if len(failed) > 0 {
-		return len(urls) - len(failed), fmt.Errorf("%d purge(s) failed; purge the pull zone by hand (jiggle sync --purge-all), "+
-			"or the CDN may serve stale or removed files:\n  %s", len(failed), strings.Join(failed, "\n  "))
+		return len(urls) - len(failed), fmt.Errorf("%d purge(s) failed; the next sync will try them again, "+
+			"and until then the CDN may serve stale or removed files:\n  %s", len(failed), strings.Join(failed, "\n  "))
 	}
 	b.Log(fmt.Sprintf("purged %d prefix(es) and %d URL(s)", len(prefix)*len(hosts), len(exact)*len(hosts)))
 	return len(urls), nil

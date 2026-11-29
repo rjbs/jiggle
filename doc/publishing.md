@@ -56,5 +56,10 @@ earlier syncs put there.  Only one machine should sync a site.
   whole pull zone instead.
 - A sync that fails part way, or is interrupted, has recorded and purged
   what it did.  Sync again to finish.
+- Before uploading or deleting anything, a sync writes down what it will
+  have to purge, beside the record, as `bunny-uploaded.json.unpurged`, and
+  removes that only once the purge has worked.  So a sync killed before it
+  could purge, or whose purge failed, leaves the next one to do it, even
+  if nothing else has changed.
 - A site with no manifest is refused.  It isn't taken for an empty site,
   which would mean deleting everything.

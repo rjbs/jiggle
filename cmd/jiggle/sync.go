@@ -126,7 +126,11 @@ func runSync(ctx context.Context, args []string) error {
 		for _, rel := range result.Deleted {
 			fmt.Println("delete", rel)
 		}
-		log(fmt.Sprintf("dry run done; would upload %d and delete %d, then purge them", len(result.Uploaded), len(result.Deleted)))
+		for _, rel := range result.Unpurged {
+			fmt.Println("purge", rel)
+		}
+		log(fmt.Sprintf("dry run done; would upload %d and delete %d, then purge them, and %d left by an earlier sync",
+			len(result.Uploaded), len(result.Deleted), len(result.Unpurged)))
 		return err
 	}
 

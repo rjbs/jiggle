@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -578,3 +579,69 @@ func TestStoppedSync(t *testing.T) {
 type roundTripper func(*http.Request) (*http.Response, error)
 
 func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// syncsWithPurges syncs the world's site with purges working or not, and
+// checks whether the sync failed, what it purged, and what it left to be
+// purged by the next.
+func (w *world) syncsWithPurges(desc string, working bool, failed bool, purged, unpurged []string) {
+	w.t.Helper()
+	s := w.syncer()
+	s.Attempts = 1
+	if !working {
+		s.HTTP = &http.Client{Transport: roundTripper(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path == "/purge" {
+				return nil, errors.New("the purge API is unreachable")
+			}
+			return http.DefaultTransport.RoundTrip(r)
+		})}
+	}
+	w.bunny.purged = nil
+	_, err := s.Sync(context.Background(), SyncOptions{})
+	if (err != nil) != failed {
+		w.t.Errorf("%s: error %v, want failure %v", desc, err, failed)
+	}
+	if got := all(w.bunny.purged); !reflect.DeepEqual(got, all(purged)) {
+		w.t.Errorf("%s: purged %q, want %q", desc, got, all(purged))
+	}
+	left, err := s.loadUnpurged()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if !reflect.DeepEqual(left, unpurged) {
+		w.t.Errorf("%s: left %q to purge, want %q", desc, left, unpurged)
+	}
+}
+
+// A sync whose purge fails leaves what it changed for the next to purge,
+// even when the next has nothing else to do.
+func TestUnpurged(t *testing.T) {
+	w := newWorld(t)
+	w.build(files{"index.html": "home", "img/a.webp": "a"})
+	w.syncsWithPurges("first, purging", true, false, exact("/", "/index.html", "/img/a.webp"), nil)
+
+	w.build(files{"index.html": "home, again", "img/a.webp": "a, again"})
+	w.syncsWithPurges("purges failing", false, true, nil, []string{"img/a.webp", "index.html"})
+	w.syncsWithPurges("nothing to do but purge", true, false, exact("/", "/index.html", "/img/a.webp"), nil)
+	w.syncsWithPurges("nothing to do at all", true, false, nil, nil)
+}
+
+// What will need purging is written down before anything is uploaded, so
+// a sync killed partway leaves it.
+func TestUnpurgedFirst(t *testing.T) {
+	w := newWorld(t)
+	w.build(files{"img/a.webp": "a"})
+	s := w.syncer()
+	var listed []string
+	s.HTTP = &http.Client{Transport: roundTripper(func(r *http.Request) (*http.Response, error) {
+		if r.Method == "PUT" && listed == nil {
+			listed, _ = s.loadUnpurged()
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})}
+	if _, err := s.Sync(context.Background(), SyncOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(listed, []string{"img/a.webp"}) {
+		t.Errorf("when the upload began, %q was to be purged", listed)
+	}
+}
