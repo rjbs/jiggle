@@ -6,13 +6,21 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
+	"runtime/debug"
+	"slices"
 	"strings"
+	"sync"
+	"syscall"
+	"time"
 
 	"github.com/rjbs/gizmo/tailnet"
 
+	"github.com/rjbs/jiggle/internal/derive"
 	"github.com/rjbs/jiggle/internal/server"
 	"github.com/rjbs/jiggle/internal/store"
 )
@@ -45,30 +53,70 @@ func runServe(ctx context.Context, args []string) error {
 		return errors.New("with neither --listen nor --tailnet there is nothing to serve on")
 	}
 
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	logger.Info("starting", "version", version())
+
+	tools, err := derive.Tools(ctx)
+	for _, name := range slices.Sorted(maps.Keys(tools)) {
+		logger.Info("using", "program", name, "version", tools[name])
+	}
+	if err != nil {
+		return err
+	}
+
+	unlock, err := server.Lock(*library)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if n, err := server.Tidy(*library); err != nil {
+		return fmt.Errorf("removing what a server left behind: %w", err)
+	} else if n > 0 {
+		logger.Info("removed what a server left behind", "files", n)
+	}
+
 	s, err := store.Open(*dbPath)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
 
-	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	srv, err := server.New(server.Config{Store: s, Library: *library, BaseURL: *baseURL, EditorDir: *editorDir, Log: logger})
 	if err != nil {
 		return err
 	}
-	go srv.Watch(ctx)
-	go srv.Work(ctx)
-	handler := srv.Handler()
 
-	// Each listener runs until it fails, and the first failure ends the
-	// server.
+	var background sync.WaitGroup
+	background.Go(func() { srv.Watch(ctx) })
+	background.Go(func() { srv.Work(ctx) })
+	handler := endStreams(ctx, srv.Handler())
+
+	// Each listener runs until it fails or the server is told to stop.  The
+	// first failure stops the server, too.
+	var servers []*http.Server
 	failed := make(chan error, 2)
+	serve := func(h http.Handler, ln net.Listener) {
+		hs := &http.Server{Handler: h}
+		servers = append(servers, hs)
+		go func() {
+			if err := hs.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+				failed <- err
+			}
+		}()
+	}
 
 	if *listen != "" {
+		ln, err := net.Listen("tcp", *listen)
+		if err != nil {
+			return err
+		}
 		logger.Info("serving", "db", *dbPath, "url", "http://"+*listen+"/")
 		named, _, _ := net.SplitHostPort(*listen)
 		srv.Guard().AllowHost(named)
-		go func() { failed <- http.ListenAndServe(*listen, handler) }()
+		serve(handler, ln)
 	}
 
 	if *tailnetName != "" {
@@ -83,9 +131,73 @@ func runServe(ctx context.Context, args []string) error {
 		}
 		logger.Info("serving", "db", *dbPath, "url", node.URL(!*tailnetHTTP)+"/", "to", allow.String())
 		srv.Guard().AllowHost(node.Names()...)
-		guarded := node.RequireLogin(allow, handler)
-		go func() { failed <- http.Serve(ln, guarded) }()
+		serve(node.RequireLogin(allow, handler), ln)
 	}
 
-	return <-failed
+	var failure error
+	select {
+	case failure = <-failed:
+		stop()
+	case <-ctx.Done():
+		logger.Info("stopping")
+	}
+
+	// Requests underway get a few seconds to finish.  An upload cut off
+	// is sent again whole by the next ingest, and imports underway stop,
+	// to be begun again by the next server.
+	grace, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, hs := range servers {
+		if e := hs.Shutdown(grace); e != nil {
+			hs.Close()
+		}
+	}
+	background.Wait()
+	logger.Info("stopped")
+	return failure
+}
+
+// endStreams ends the event source's streams when ctx is done.  They're
+// otherwise open as long as the client wants, so a server shutting down
+// would wait out its grace period for them every time.
+func endStreams(ctx context.Context, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/jmap/eventsource" {
+			rctx, cancel := context.WithCancel(r.Context())
+			defer cancel()
+			defer context.AfterFunc(ctx, cancel)()
+			r = r.WithContext(rctx)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// version is this program's version, as Go recorded it when it was built:
+// a commit, if it was built from a repository, and whether it had changes
+// not yet committed.
+func version() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "unknown"
+	}
+	var rev, when string
+	modified := false
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.time":
+			when = s.Value
+		case "vcs.modified":
+			modified = s.Value == "true"
+		}
+	}
+	if rev == "" {
+		return info.Main.Version
+	}
+	v := rev[:min(12, len(rev))] + " (" + when + ")"
+	if modified {
+		v += " with changes"
+	}
+	return v
 }
