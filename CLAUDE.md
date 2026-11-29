@@ -62,7 +62,11 @@ It isn't in this repository; ask where it is.
 - **Treat it as read-only** unless asked to change it.  To try something,
   make a library in a temporary directory, as the tests do.
 - **Never stop a server by name**, as with `pkill jiggle`: the real one
-  may be running.  Stop the one you started, by its process id.
+  may be running.  Stop the one you started, by its process id.  The
+  real one is the `jiggle` systemd service (`doc/server.md`).
+- **The `jiggle` user owns it**, and anything that writes to it runs as
+  that user, by `sudo -u jiggle`: a build run as anyone else copies every
+  rendition instead of hardlinking it.
 - Only one machine syncs the site to Bunny, and the record of what it
   uploaded can't be made again; see `doc/publishing.md`.
 

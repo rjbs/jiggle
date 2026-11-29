@@ -7,7 +7,7 @@ It is one program, `jiggle`, written in Go, with these parts:
 
 - **`serve`** serves the library over JMAP, and serves an editor, which is
   a web page and a JMAP client like any other.  The library is a SQLite
-  database and a directory of files.
+  database and a directory of files.  It runs as a service, under systemd.
 - **`ingest`** adds photos, by uploading them to the server.
 - **`build`** builds the site: a page for each photo, albums, tags, an
   archive by date, a map, search, and a feed.
@@ -18,6 +18,7 @@ It is one program, `jiggle`, written in Go, with these parts:
 `jiggle COMMAND -h` lists a command's options.
 
     make install    # builds jiggle into ~/bin
+    make deploy     # installs it as the service, on the library's host
     make test
 
 ## Documentation
@@ -25,6 +26,7 @@ It is one program, `jiggle`, written in Go, with these parts:
 - [PLAN.md](PLAN.md): the design, and the reasons for it
 - [doc/library.md](doc/library.md): what a library is on disk
 - [doc/types.md](doc/types.md): the JMAP types and methods, Photo and Album
+- [doc/server.md](doc/server.md): running the server, and as a service
 - [doc/ingest.md](doc/ingest.md): adding photos
 - [doc/publishing.md](doc/publishing.md): building and syncing the site
 - [doc/backup.md](doc/backup.md): backing up, and restoring

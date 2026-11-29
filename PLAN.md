@@ -345,7 +345,8 @@ localhost.  So the server refuses requests that come from another site's
 pages, and requests whose `Host` isn't a name it knows itself by, which
 stops a page that has rebound its own name to the server's address.
 Nothing authenticates a request on the plain listener, which is why it
-listens on localhost alone by default.
+listens on localhost alone by default.  Other machines reach the server on
+the tailnet, where it admits only the logins it's told to.
 
 **The import helper** is `jiggle ingest DIR`, which ends by giving the
 editor's URL for everything pending.  The usual source is a directory filled
@@ -357,6 +358,33 @@ EXIF time come due here.
 
 **Later, maybe:** location editing on a map, dragging photos to reorder an
 album, and library-wide re-tagging.
+
+## The server
+
+`jiggle serve` runs all the time, as a systemd service on the host that
+keeps the library, and is reached from elsewhere on the tailnet (see
+`doc/server.md`).  It's what a web uploader, or a native client that
+syncs, will talk to later; on the tailnet, a phone is identified by its
+login, so neither needs a scheme of its own for signing in.
+
+* **It runs as its own user, which owns the whole library.**  Then
+  everything else that writes to it has to run as that user too, because
+  the build hardlinks renditions into the site, and Debian won't let one
+  user hardlink another's file by default.  A build that can't link
+  copies, silently until 2026-11-29, which doubled the renditions' space
+  and made every one of them look new to rsync.
+* **The tailnet node's state is kept apart from the library,** so that
+  a copy of the library never carries the node's key to another machine.
+* **The binary is root's,** so the service can't replace itself.
+* **`/` is a landing page,** and the editor is at `/editor/`.  The landing
+  page is rendered by the server, not a JMAP client: it shows things no
+  API says, like the server's version and the programs it found.
+* **One server to a library,** by a lock.  At its start it removes what a
+  server killed partway left behind; a server stopped by a signal stops
+  its imports, which the next one begins again.
+
+Building, syncing, and backing up are still run by hand, as the library's
+user (#34).
 
 ## What came from Flickr
 

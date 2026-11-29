@@ -3,6 +3,9 @@
 A library served by `jiggle serve` is two things that can't be made
 again: the database, and the originals.
 
+Run `backup` as the user that owns the library; see
+[server.md](server.md).
+
 ## The database
 
     jiggle backup --db jiggle.sqlite --to DIR [--keep N]
@@ -25,7 +28,7 @@ only way back from a mistake, to the time of the last one.  Run it from
 cron, as often as that should be, and keep enough of them to notice a
 mistake in time.
 
-To restore, stop the server, put the backup where the database was, and
+To restore, stop the server (`systemctl stop jiggle`), put the backup where the database was, and
 remove the old database's `-wal` and `-shm` files if they are there.
 
 ## The originals

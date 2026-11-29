@@ -7,7 +7,9 @@ calls `Photo/import` (see [types.md](types.md)), as any other client could.
 It needs nothing but the server's URL, so it can run on another machine.
 
 The server is at `--url`, or at `JIGGLE_URL` in the environment, or at
-`http://localhost:8739`, where `serve` listens if it's told nothing.
+`http://localhost:8739`, where `serve` listens if it's told nothing.  From
+another machine on the tailnet, it's the server's tailnet URL (see
+[server.md](server.md)).
 
 A directory means the files in it whose names don't begin with a dot.
 Directories inside it are left alone.  The files are never changed or
@@ -50,4 +52,5 @@ waits for all of it, reporting as it goes, and then says which imports
 failed.  `--no-wait` skips that.  Interrupting it stops the waiting, not
 the server's work.
 
-It ends with the URL of the editor showing everything pending.
+It ends with the URL of the editor showing everything pending,
+`/editor/?q=pending`.

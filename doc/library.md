@@ -27,7 +27,10 @@ two digits of that digest.
   renamed.  A built site shares its pictures with the library by
   hardlinks, so move the two together with `mv` or `rsync -aH`.
 - `originals/incoming/` and `renditions/making/` hold files while they
-  arrive or are made.  Nothing removes what a killed server leaves there.
+  arrive or are made.  A server removes what's in them as it starts, and
+  holds a lock on `serve.lock` while it runs.
+- The library is owned by the user the server runs as, and whatever else
+  writes to it must run as that user; see [server.md](server.md).
 
 Nothing yet removes a blob that no photo uses (#31).
 
