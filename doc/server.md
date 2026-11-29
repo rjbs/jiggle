@@ -53,7 +53,7 @@ cut off is lost, and the next `ingest` sends it again.
 `deploy/jiggle.service` runs the server under systemd, as the `jiggle`
 user, with the library at `/srv/jiggle`, on localhost and on the tailnet
 as `jiggle`.  The file says how to install it.  `make deploy` runs the
-tests, builds jiggle, installs it as `/usr/local/bin/jiggle`, and restarts
+tests, builds Jiggle, installs it as `/usr/local/bin/jiggle`, and restarts
 the service.
 
 **The `jiggle` user owns the whole library**, and everything that writes
