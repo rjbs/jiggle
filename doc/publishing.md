@@ -4,10 +4,14 @@
     jiggle sync  --db jiggle.sqlite --site SITE [--to rsync|bunny] [--dry-run] [--purge-all]
 
 `sync` copies a built site to where it's served from.  Nothing syncs by
-itself: a build is the last look at the site before it's public.
+itself: a build is the last look at the site before it's public.  The
+server does both, when asked, as the commands do (see
+[server.md](server.md)); the commands are for doing it by hand.
 
 It refuses to run after a build that didn't finish, whose output may be
-half updated.  Build again first.
+half updated.  Build again first.  A build and a sync of the same site
+can't overlap: each takes a lock on `SITE.lock`, and refuses to start
+while the other has it.
 
 ## Where to
 
