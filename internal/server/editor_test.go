@@ -36,8 +36,8 @@ func serves(t *testing.T, f *fixture, path, contentType, text string) {
 
 func TestEditorFiles(t *testing.T) {
 	f := newFixture(t)
-	serves(t, f, "/", "text/html", `src="/editor/editor.mjs"`)
-	serves(t, f, "/?q=pending", "text/html", `src="/editor/editor.mjs"`)
+	serves(t, f, "/editor/", "text/html", `src="/editor/editor.mjs"`)
+	serves(t, f, "/editor/?q=pending", "text/html", `src="/editor/editor.mjs"`)
 	serves(t, f, "/editor/editor.mjs", "text/javascript", `from "./jmap.mjs"`)
 	serves(t, f, "/editor/jmap.mjs", "text/javascript", "export class Client")
 	serves(t, f, "/editor/model.mjs", "text/javascript", "export function parseQuery")
@@ -81,5 +81,5 @@ func TestEditorDir(t *testing.T) {
 		}
 	}
 	f := newFixtureWith(t, func(cfg *Config) { cfg.EditorDir = dir })
-	serves(t, f, "/", "text/html", "a page being worked on")
+	serves(t, f, "/editor/", "text/html", "a page being worked on")
 }

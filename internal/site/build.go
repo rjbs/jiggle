@@ -103,6 +103,12 @@ func Build(ctx context.Context, opts Options) error {
 	st := b.w.Stats
 	b.logf("%d public photo(s); %d file(s) written, %d unchanged, %d linked, %d pruned",
 		len(b.site.Published), st.Written, st.Unchanged, st.Linked, st.Pruned)
+	if st.Copied > 0 {
+		// A build run by anyone but the library's owner can't hardlink
+		// its renditions where fs.protected_hardlinks is set, as it is
+		// by default on Debian, so every one is copied.  -- claude, 2026-11-29
+		b.logf("WARNING: %d file(s) copied, not hardlinked, because: %v", st.Copied, st.CopiedBecause)
+	}
 	return nil
 }
 

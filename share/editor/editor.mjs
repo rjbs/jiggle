@@ -467,7 +467,7 @@ async function runQuery(q, { push = true, keep = false } = {}) {
   applyOrder();
   for (const id of [ ...state.selected ]) if (!state.byId.has(id)) state.selected.delete(id);
 
-  const url = `/?${new URLSearchParams({ q: state.query })}`;
+  const url = `/editor/?${new URLSearchParams({ q: state.query })}`;
   if (push) history.pushState({ q: state.query }, "", url);
   else history.replaceState({ q: state.query }, "", url);
 
@@ -1472,8 +1472,8 @@ async function showAlbums({ push = true } = {}) {
 
   discardEdits();
   Object.assign(state, { query: null, ask: null, photos: [], byId: new Map(), album: null, selected: new Set(), anchor: null });
-  if (push) history.pushState({ q: null }, "", "/");
-  else history.replaceState({ q: null }, "", "/");
+  if (push) history.pushState({ q: null }, "", "/editor/");
+  else history.replaceState({ q: null }, "", "/editor/");
 
   $("#query").value = "";
   document.title = "jiggle: albums";
@@ -1522,7 +1522,7 @@ function renderAlbumList() {
   ].filter(Boolean).join(" · ") || "empty";
 
   const cards = albums.map(a => el("a", {
-      class: "album", href: `/?q=album:${encodeURIComponent(a.slug)}`, "data-title": a.title.toLowerCase(),
+      class: "album", href: `/editor/?q=album:${encodeURIComponent(a.slug)}`, "data-title": a.title.toLowerCase(),
       "data-cover": a.cover,
       onclick: (ev) => { ev.preventDefault(); runQuery(`album:${a.slug}`); },
     },

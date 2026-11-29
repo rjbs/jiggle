@@ -81,7 +81,7 @@ func runIngest(ctx context.Context, args []string) error {
 	}
 	fmt.Println()
 	if made > count[ingest.Discarded] {
-		fmt.Println("to review them:", client.BaseURL+"/?q=pending")
+		fmt.Println("to review them:", client.BaseURL+"/editor/?q=pending")
 	}
 
 	switch {

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>jiggle{{with .Title}}: {{.}}{{end}}</title>
+  <style>
+    :root {
+      --bg: #f4f3f0; --fg: #1d1d1b; --muted: #6b6a66; --panel: #ffffff;
+      --line: #d9d7d2; --accent: #2563eb; --bad: #b91c1c;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1b1b1a; --fg: #ecebe7; --muted: #a3a29d; --panel: #262625;
+        --line: #3b3b39; --accent: #60a5fa; --bad: #f87171;
+        color-scheme: dark;
+      }
+    }
+    body {
+      background: var(--bg); color: var(--fg); margin: 0 auto; max-width: 40em;
+      padding: 24px 16px; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    }
+    h1 { font-size: 22px; margin: 0 0 16px; }
+    h1 .title { color: var(--muted); font-weight: normal; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 24px 0 8px; }
+    a { color: var(--accent); }
+    section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+    .actions a { display: inline-block; margin-right: 1.5em; font-weight: 600; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+    dt { color: var(--muted); }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    .bad { color: var(--bad); }
+  </style>
+</head>
+<body>
+  <h1>jiggle{{with .Title}} <span class="title">{{.}}</span>{{end}}</h1>
+
+  <section class="actions">
+    <a href="/editor/">Open the editor</a>
+    {{with .Photos.pending}}<a href="/editor/?q=pending">{{.}} pending to review</a>{{end}}
+    {{with .Failed}}<a class="bad" href="/editor/?q=failed">{{.}} failed to import</a>{{end}}
+  </section>
+
+  <h2>Library</h2>
+  <section>
+    <dl>
+      <dt>Public</dt><dd>{{or .Photos.public 0}}</dd>
+      <dt>Unlisted</dt><dd>{{or .Photos.unlisted 0}}</dd>
+      <dt>Private</dt><dd>{{or .Photos.private 0}}</dd>
+      <dt>Pending</dt><dd>{{or .Photos.pending 0}}</dd>
+      <dt>Albums</dt><dd>{{.Albums}}</dd>
+      <dt>Last added</dt><dd>{{or .LastAdded "never"}}</dd>
+      <dt>Importing</dt><dd>{{if .Importing}}{{.Importing}} underway{{else}}nothing{{end}}</dd>
+      {{with .SiteURL}}<dt>Published at</dt><dd><a href="{{.}}">{{.}}</a></dd>{{end}}
+    </dl>
+  </section>
+
+  <h2>Server</h2>
+  <section>
+    <dl>
+      <dt>Version</dt><dd>{{or .Version "unknown"}}</dd>
+      <dt>Running since</dt><dd>{{.Started.Format "2006-01-02 15:04:05 MST"}} ({{.Uptime}})</dd>
+      {{range .Tools}}<dt>{{.Name}}</dt><dd>{{.Version}}</dd>
+      {{end}}
+    </dl>
+  </section>
+</body>
+</html>
