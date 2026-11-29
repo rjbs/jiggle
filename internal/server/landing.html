@@ -91,7 +91,7 @@
     <div class="buttons">
       {{$busy := .Site.Running}}
       <button type="button" data-method="Site/build" {{if $busy}}disabled{{end}}>Build</button>
-      <button type="button" data-method="Site/sync" data-dry-run {{if $busy}}disabled{{end}}>Try a sync</button>
+      <button type="button" data-method="Site/sync" data-dry-run {{if $busy}}disabled{{end}}>Sync (dry run)</button>
       <button type="button" class="primary" data-method="Site/sync"
         {{with .Site.Plan}}{{if eq .Target "bunny"}}data-confirm="Publish: upload {{.Upload}} and delete {{.Delete}}?"{{end}}{{end}}
         {{if or $busy (and .Site.Plan .Site.Plan.Error)}}disabled{{end}}>Sync</button>

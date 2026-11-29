@@ -22,7 +22,7 @@ serves three pages:
 With `--site`, the server builds the site in that directory, and syncs it
 to where it's published (see [publishing.md](publishing.md)), when a
 client asks, by `Site/build` and `Site/sync` (see [types.md](types.md)).
-The landing page has buttons for them: Build, Try a sync, and Sync.
+The landing page has buttons for them: Build, Sync (dry run), and Sync.
 
 - **One job at a time.**  A build or sync can't start while another is
   under way, and neither can `jiggle build` or `jiggle sync` on the same
