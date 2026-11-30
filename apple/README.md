@@ -51,7 +51,27 @@ scratch server serves, so point them at that:
     bin/scratch-server --fresh     # from the repository's top: var/scratch on :8740
     JIGGLE_TEST_SERVER=http://localhost:8740 swift test
 
-## Installing
+## Releasing to TestFlight
+
+This needs a paid Apple Developer Program membership on the team named in
+`project.yml`, and an app in App Store Connect whose bundle ID is
+`systems.semiotic.jiggle`.  Internal testers get every build without
+Apple's review; install the TestFlight app on each device, signed in with
+the same Apple ID.
+
+Then, for each build, from a clean working tree:
+
+    cd apple
+    bin/release
+
+That archives the app, signs it for distribution, and uploads it.  The
+build number is the number of commits on HEAD, so commit before
+releasing; the version shown to testers is `MARKETING_VERSION` in
+`project.yml`.  App Store Connect takes some minutes to process an
+upload, then TestFlight offers it.  `bin/release --no-upload` stops
+short, leaving an `.ipa` under `build/release`.
+
+## Installing without TestFlight
 
     cd apple
     bin/install            # the Mac app, into ~/Applications
