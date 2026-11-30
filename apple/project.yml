@@ -49,6 +49,9 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         LSApplicationCategoryType: public.app-category.photography
+        # Asked when photos are first sent from the iPhone: it reads the
+        # originals to send, and deletes them once the library has them.
+        NSPhotoLibraryUsageDescription: Jiggle sends the photos you choose to your library, and can delete them from this iPhone once the library has imported them.
         # The server speaks HTTPS on the tailnet.  Plain HTTP is allowed only
         # to the local network: the scratch server and the tests use
         # localhost.

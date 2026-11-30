@@ -6,7 +6,16 @@ import SwiftUI
 public struct JiggleRootView: View {
   let model: AppModel
   @State private var showingSettings = false
+  @State private var showingUploads = false
   @Environment(\.scenePhase) private var scenePhase
+
+  private var showUploads: (() -> Void)? {
+    #if os(iOS)
+    return { showingUploads = true }
+    #else
+    return nil
+    #endif
+  }
 
   public init(model: AppModel) {
     self.model = model
@@ -15,7 +24,7 @@ public struct JiggleRootView: View {
   public var body: some View {
     Group {
       if let library = model.library {
-        LibraryView(library: library) { showingSettings = true }
+        LibraryView(library: library, showSettings: { showingSettings = true }, showUploads: showUploads)
       } else if model.serverURL.isEmpty {
         ContentUnavailableView {
           Label("No server", systemImage: "server.rack")
@@ -44,6 +53,9 @@ public struct JiggleRootView: View {
     #if os(iOS)
     .sheet(isPresented: $showingSettings) {
       SettingsView(model: model)
+    }
+    .sheet(isPresented: $showingUploads) {
+      if let uploader = model.uploader { UploadView(uploader: uploader) }
     }
     #endif
   }
