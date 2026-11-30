@@ -30,8 +30,12 @@ what they are: a page that comes out differently is uploaded again.
 
 ## Committing
 
-- Commit and push to `main` as work goes.  Never force-push or rewrite
-  published history without asking.
+- Each change is built on a topic branch, named for it, as a series of
+  commits, and merged into `main` with `git merge --no-ff`, keeping the
+  default "Merge branch 'NAME'" message.  So `main` is a series of
+  merges, each subtending the commits that made one change.  Push the
+  branch as work goes, and `main` once it's merged.  Never force-push or
+  rewrite published history without asking.
 - Run `make test` and check *its* exit status before committing.  Never
   pipe it into `tail` in an `&&` chain: the pipeline's status is `tail`'s,
   so failing tests would commit, and then publish.
