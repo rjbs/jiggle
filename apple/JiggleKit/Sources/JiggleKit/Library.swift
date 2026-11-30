@@ -198,6 +198,12 @@ public final class Library {
     return url
   }
 
+  /// Starts fetching a rendition into the cache, if it isn't here, so
+  /// it's ready when it's looked at.
+  public func prefetch(_ rendition: Rendition) {
+    Task { _ = try? await file(for: rendition) }
+  }
+
   // MARK: - Index
 
   private func loadAll() async throws {

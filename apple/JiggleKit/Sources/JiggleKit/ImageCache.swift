@@ -13,7 +13,9 @@ public final class ImageCache {
 
   init(library: Library) {
     self.library = library
-    images.countLimit = 600
+    // A limit in bytes, not images: a grid tile is a few hundred KB
+    // decoded, but a full-screen image is ten megabytes or more.
+    images.totalCostLimit = 256 * 1024 * 1024
   }
 
   /// The image if it's decoded already, to draw without waiting.
@@ -35,7 +37,7 @@ public final class ImageCache {
     loading[k as String] = task
     let image = await task.value
     loading[k as String] = nil
-    if let image { images.setObject(image, forKey: k) }
+    if let image { images.setObject(image, forKey: k, cost: image.bytesPerRow * image.height) }
     return image
   }
 
