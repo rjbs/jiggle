@@ -12,6 +12,7 @@ use v5.36;
 # Screenshots land in build/ui-test/screenshots, named by test and step.
 
 use Getopt::Long::Descriptive;
+use File::Temp ();
 use JSON::MaybeXS qw(decode_json);
 
 my ($opt, $usage) = describe_options(
@@ -26,6 +27,7 @@ print($usage->text), exit if $opt->help;
 -e 'project.yml' or die "run this from apple/\n";
 
 my $sim  = simulator($opt->simulator);
+add_new_photo($sim);
 my $out  = 'build/ui-test';
 my $bundle = "$out/result.xcresult";
 system('rm', '-rf', $out) == 0 or die "can't clear $out\n";
@@ -120,6 +122,26 @@ sub simulator ($name) {
   chomp(my $udid = `xcrun simctl create '$name' com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0`);
   $udid =~ /\A[-0-9A-F]+\z/ or die "couldn't make a simulator named $name\n";
   return $udid;
+}
+
+# add_new_photo puts a photo no library has into the simulator's photo
+# library, for testUpload to send.  That test deletes the photo it sends, so
+# each run needs a new one: random pixels, written as a PPM and made a JPEG
+# by sips, which every Mac has.  The simulator must be booted to take it.
+sub add_new_photo ($udid) {
+  system("xcrun simctl boot $udid 2>/dev/null");
+  my $dir = File::Temp::tempdir(CLEANUP => 1);
+  my ($w, $h) = (300, 200);
+  open my $ppm, '>:raw', "$dir/new.ppm" or die "can't write a photo: $!\n";
+  print {$ppm} "P6 $w $h 255\n", map { chr int rand 256 } 1 .. $w * $h * 3;
+  close $ppm or die "can't write a photo: $!\n";
+  run('sips', '-s', 'format', 'jpeg', "$dir/new.ppm", '--out', "$dir/new.jpg");
+  run('xcrun', 'simctl', 'addmedia', $udid, "$dir/new.jpg");
+
+  # The app asks for the photo library the first time it sends a photo,
+  # with an alert a test would have to answer, and that a test answering
+  # wrongly leaves denied for the next run.  So access is granted outright.
+  run('xcrun', 'simctl', 'privacy', $udid, 'grant', 'photos', 'systems.semiotic.jiggle');
 }
 
 sub run (@command) {

@@ -34,7 +34,10 @@ tailnet URL, like `https://jiggle.example.ts.net`, which the device
 reaches by Tailscale.  On macOS, Settings… is under the app menu (⌘,).
 The Mac app has one window, Window → Jiggle or ⌘0.  The photos, the
 albums, and search are tabs on an iPhone and a sidebar on the Mac, and
-Edit → Find (⌘F) goes to search.  A photo in the stack
+Edit → Find (⌘F) goes to search.  On iOS, Send Photos, the arrow
+beside Settings, sends photos from the photo library to the server, as
+`jiggle ingest` does, and then can delete from the iPhone those the server
+has imported.  A photo in the stack
 opens full screen; a swipe, or an arrow key, moves through the stack, and
 the close button or Escape goes back to it.  Each server's library
 is kept in its own directory under Application Support, so changing the
@@ -59,7 +62,9 @@ scratch server serves, so point them at that:
 
 `UITests/` drives the iOS app in the simulator against a server: it opens
 a photo from the stack, swipes through, and closes it again, opens an album,
-and searches, saving screenshots along the way.  They change nothing on the server.
+searches, and sends a photo, saving screenshots along the way.  Sending
+imports a photo into the scratch library, and the test destroys it
+afterward, so the library is as it was.
 
     bin/scratch-server --fresh     # from the repository's top
     cd apple
@@ -69,7 +74,9 @@ and searches, saving screenshots along the way.  They change nothing on the serv
 `bin/ui-test` prints how each test went, keeps xcodebuild's full output in
 `build/ui-test/xcodebuild.log`, and exports the screenshots to
 `build/ui-test/screenshots`, named by test and step.  It uses a simulator
-called "Jiggle iPhone", making one if there isn't one.
+called "Jiggle iPhone", making one if there isn't one.  Before each run it
+puts a new photo of random pixels into the simulator's photo library, for
+the test to send, and grants the app access to the photo library.
 
 ## Releasing to TestFlight
 

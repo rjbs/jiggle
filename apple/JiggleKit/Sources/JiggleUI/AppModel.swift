@@ -12,6 +12,11 @@ public final class AppModel {
   /// The server's URL, as the user typed it.  Empty until it's set.
   public private(set) var serverURL: String
   public private(set) var library: Library?
+  #if os(iOS)
+  /// Sends photos from this iPhone to the library.  It's kept here, not in
+  /// the sheet that shows it, so sending goes on with the sheet closed.
+  private(set) var uploader: Uploader?
+  #endif
   /// Why the last attempt to open the library failed, if it did.
   public private(set) var openFailure: String?
   @ObservationIgnored private var opening: Task<Void, Never>?
@@ -41,6 +46,9 @@ public final class AppModel {
   private func open() async {
     library?.stop()
     library = nil
+    #if os(iOS)
+    uploader = nil
+    #endif
     openFailure = nil
     if serverURL.isEmpty { return }
     guard let url = URL(string: serverURL), url.host() != nil else {
@@ -52,6 +60,9 @@ public final class AppModel {
       if Task.isCancelled { return }
       opened.start()
       library = opened
+      #if os(iOS)
+      uploader = Uploader(library: opened)
+      #endif
     } catch {
       if Task.isCancelled { return }
       openFailure = error.localizedDescription

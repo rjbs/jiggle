@@ -6,6 +6,8 @@ import SwiftUI
 struct LibraryView: View {
   let library: Library
   let showSettings: () -> Void
+  /// Shows the uploader, where there is one: on iOS.
+  let showUploads: (() -> Void)?
 
   enum Tabs: Hashable {
     case photos, albums, search
@@ -32,7 +34,7 @@ struct LibraryView: View {
     case .ready:
       TabView(selection: $tab) {
         Tab("Photos", systemImage: "photo.on.rectangle", value: .photos) {
-          LibrarySection(library: library, title: "Jiggle", showSettings: showSettings) {
+          LibrarySection(library: library, title: "Jiggle", showSettings: showSettings, showUploads: showUploads) {
             if library.stack.isEmpty {
               ContentUnavailableView("No public photos", systemImage: "photo.on.rectangle")
             } else {
@@ -41,12 +43,12 @@ struct LibraryView: View {
           }
         }
         Tab("Albums", systemImage: "rectangle.stack", value: .albums) {
-          LibrarySection(library: library, title: "Albums", showSettings: showSettings) {
+          LibrarySection(library: library, title: "Albums", showSettings: showSettings, showUploads: showUploads) {
             AlbumList(library: library)
           }
         }
         Tab(value: .search, role: .search) {
-          LibrarySection(library: library, title: "Search", showSettings: showSettings) {
+          LibrarySection(library: library, title: "Search", showSettings: showSettings, showUploads: showUploads) {
             SearchResults(library: library, query: query)
           }
         }
@@ -63,12 +65,14 @@ struct LibraryView: View {
   }
 }
 
-/// One tab's worth: its own navigation, its title, the settings button on
-/// iOS, and the status of things behind it.
+/// One tab's worth: its own navigation, its title, the settings and send
+/// buttons on iOS, and the status of things behind it.
 struct LibrarySection<Content: View>: View {
   let library: Library
   let title: String
   let showSettings: () -> Void
+  /// Shows the uploader, where there is one.
+  let showUploads: (() -> Void)?
   @ViewBuilder var content: Content
 
   var body: some View {
@@ -87,6 +91,12 @@ struct LibrarySection<Content: View>: View {
         }
         #if os(iOS)
         .toolbar {
+          if let showUploads {
+            ToolbarItem(placement: .primaryAction) {
+              Button("Send Photos", systemImage: "arrow.up.circle", action: showUploads)
+                .accessibilityIdentifier("upload.open")
+            }
+          }
           ToolbarItem(placement: .primaryAction) {
             Button("Settings", systemImage: "gear", action: showSettings)
           }
