@@ -20,15 +20,15 @@ func openLibrary() async throws -> Library {
   return library
 }
 
-// The scratch server publishes all but four of its photos, leaving two
-// pending and making two private.
+// The scratch server publishes all but five of its photos to the stack:
+// it leaves two pending, makes two private, and makes one unlisted.
 @Test(.enabled(if: testServer != nil))
 @MainActor
 func sync() async throws {
   let library = try await openLibrary()
   defer { library.stop() }
   #expect(library.photos.count > 4)
-  #expect(library.stack.count == library.photos.count - 4)
+  #expect(library.stack.count == library.photos.count - 5)
   #expect(library.stack.allSatisfy { $0.isPublic })
   #expect(library.stack.allSatisfy { $0.renditions["h480.webp"] != nil })
 }
@@ -51,9 +51,10 @@ func thumbnails() async throws {
   let library = try await openLibrary()
   defer { library.stop() }
   let thumbnails = library.thumbnails
-  #expect(thumbnails.wanted == library.stack.count)
+  // The unlisted photo is in an album, so its image is kept too.
+  #expect(thumbnails.wanted == library.stack.count + 1)
   try await eventually("every image kept") { thumbnails.present == thumbnails.wanted }
-  for photo in library.stack {
+  for photo in library.photos.values where photo.isPublished {
     let rendition = try #require(photo.renditions[Thumbnails.rendition])
     let record = try await library.blobs.status(rendition.blobId)
     #expect(record?.isPinned == true && record?.isComplete == true, "\(photo.id)")
@@ -61,4 +62,22 @@ func thumbnails() async throws {
   let first = try #require(library.stack.first?.renditions[Thumbnails.rendition])
   let image = try #require(await library.images.image(first, maxPixels: 300))
   #expect(max(image.width, image.height) == 300)
+}
+
+// The scratch server's albums: "Snacks" and "Vienna" are listed, newest
+// first, and "Kept private", of private photos only, isn't.  "Vienna" has
+// an unlisted photo among its dozen, and its cover set.
+@Test(.enabled(if: testServer != nil))
+@MainActor
+func albums() async throws {
+  let library = try await openLibrary()
+  defer { library.stop() }
+  #expect(library.albums.count == 3)
+  #expect(library.albumList.map(\.title) == ["Snacks", "Vienna"])
+  let vienna = try #require(library.albumList.first { $0.title == "Vienna" })
+  let shown = library.photos(of: vienna)
+  #expect(shown.count == 12)
+  #expect(shown.contains { $0.visibility == "unlisted" })
+  #expect(library.cover(of: vienna)?.id == vienna.coverPhotoId)
+  #expect(vienna.description.contains("**Vienna**"))
 }
