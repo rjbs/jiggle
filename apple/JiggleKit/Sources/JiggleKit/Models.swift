@@ -34,6 +34,10 @@ public struct Photo: Identifiable, Hashable, Sendable {
   public var blobId: String?
   /// Its renditions, by name, like `h480.webp`.
   public var renditions: [String: Rendition]
+  /// Its title, description, and tags, folded for searching; see
+  /// `Library.search(_:in:)`.  A tag is there as written and with its
+  /// hyphens as spaces, so `high-st` is found by "high st".
+  let searchText: String
 
   /// Whether the site lists the photo: on its home page, in its search,
   /// and so on.
@@ -61,6 +65,7 @@ public struct Photo: Identifiable, Hashable, Sendable {
     self.added = v["added"]?.stringValue.flatMap(parseDate)
     self.blobId = v["blobId"]?.stringValue
     self.renditions = (v["renditions"]?.objectValue ?? [:]).compactMapValues(Rendition.init)
+    self.searchText = foldForSearch(([title, description] + tags + tags.map { $0.replacingOccurrences(of: "-", with: " ") }).joined(separator: "\n"))
   }
 }
 
@@ -115,6 +120,11 @@ public struct Album: Identifiable, Hashable, Sendable {
     self.coverPhotoId = v["coverPhotoId"]?.stringValue
     self.photoIds = v["photoIds"]?.arrayValue?.compactMap(\.stringValue) ?? []
   }
+}
+
+/// Text as it's compared in a search: without case or accents.
+func foldForSearch(_ text: String) -> String {
+  text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
 }
 
 /// Reads a time the server wrote, like `added` or an album's `created`, as

@@ -1,11 +1,19 @@
 import JiggleKit
 import SwiftUI
 
-/// The library once it's open: the first sync's progress, then the photos
-/// and the albums, as tabs on an iPhone and a sidebar on the Mac.
+/// The library once it's open: the first sync's progress, then the photos,
+/// the albums, and search, as tabs on an iPhone and a sidebar on the Mac.
 struct LibraryView: View {
   let library: Library
   let showSettings: () -> Void
+
+  enum Tabs: Hashable {
+    case photos, albums, search
+  }
+
+  @State private var tab: Tabs = .photos
+  @State private var query = ""
+  @State private var searching = false
 
   var body: some View {
     switch library.phase {
@@ -22,8 +30,8 @@ struct LibraryView: View {
     case .failed(let message):
       ContentUnavailableView("Can't read the library", systemImage: "exclamationmark.triangle", description: Text(message))
     case .ready:
-      TabView {
-        Tab("Photos", systemImage: "photo.on.rectangle") {
+      TabView(selection: $tab) {
+        Tab("Photos", systemImage: "photo.on.rectangle", value: .photos) {
           LibrarySection(library: library, title: "Jiggle", showSettings: showSettings) {
             if library.stack.isEmpty {
               ContentUnavailableView("No public photos", systemImage: "photo.on.rectangle")
@@ -32,13 +40,25 @@ struct LibraryView: View {
             }
           }
         }
-        Tab("Albums", systemImage: "rectangle.stack") {
+        Tab("Albums", systemImage: "rectangle.stack", value: .albums) {
           LibrarySection(library: library, title: "Albums", showSettings: showSettings) {
             AlbumList(library: library)
           }
         }
+        Tab(value: .search, role: .search) {
+          LibrarySection(library: library, title: "Search", showSettings: showSettings) {
+            SearchResults(library: library, query: query)
+          }
+        }
       }
       .tabViewStyle(.sidebarAdaptable)
+      // On a TabView with a search tab, the field goes where the system
+      // puts search: in the tab bar on an iPhone.
+      .searchable(text: $query, isPresented: $searching, prompt: "Titles, descriptions, tags")
+      .focusedSceneValue(\.find, FindAction {
+        tab = .search
+        searching = true
+      })
     }
   }
 }

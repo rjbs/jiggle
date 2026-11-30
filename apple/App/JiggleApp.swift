@@ -13,6 +13,7 @@ struct JiggleApp: App {
       JiggleRootView(model: model)
     }
     .keyboardShortcut("0")
+    .commands { JiggleCommands() }
 
     Settings {
       JiggleSettingsView(model: model)
@@ -21,6 +22,7 @@ struct JiggleApp: App {
     WindowGroup {
       JiggleRootView(model: model)
     }
+    .commands { JiggleCommands() }
     #endif
   }
 }

@@ -257,6 +257,20 @@ public final class Library {
     thumbnails.reconcile(kept)
   }
 
+  /// The photos that match a search: those in the stack whose title,
+  /// description, or tags hold every word of `query`, ignoring case and
+  /// accents, newest first.  The site searches only the photos it lists,
+  /// so an unlisted photo isn't found.
+  public func search(_ query: String) -> [Photo] {
+    Self.search(query, in: stack)
+  }
+
+  nonisolated static func search(_ query: String, in photos: [Photo]) -> [Photo] {
+    let words = foldForSearch(query).split(whereSeparator: \.isWhitespace)
+    if words.isEmpty { return [] }
+    return photos.filter { photo in words.allSatisfy { photo.searchText.contains($0) } }
+  }
+
   /// An album's photos, in its order: those the site publishes, public
   /// and unlisted, as the site's album page shows them.
   public func photos(of album: Album) -> [Photo] {
