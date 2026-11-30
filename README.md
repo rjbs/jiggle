@@ -30,6 +30,7 @@ It is one program, `jiggle`, written in Go, with these parts:
 - [doc/ingest.md](doc/ingest.md): adding photos
 - [doc/publishing.md](doc/publishing.md): building and syncing the site
 - [doc/backup.md](doc/backup.md): backing up, and restoring
+- [apple/README.md](apple/README.md): the app for iOS and macOS
 
 ## What it needs
 

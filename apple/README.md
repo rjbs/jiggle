@@ -1,0 +1,59 @@
+# Jiggle for iOS and macOS
+
+One SwiftUI app for both platforms, nearly all of it in the `JiggleKit`
+package so the two share everything they can.  It's shaped like
+[Juke's](https://github.com/rjbs/Juke/tree/main/apple).
+
+- **JiggleKit** keeps the library: a [Jinx](https://github.com/rjbs/jinx)
+  mirror of the server's Photos and Albums, and an in-memory index kept
+  current from Jinx's change stream.  It changes nothing on the server.
+- **JiggleUI** is the views, shared by both platforms.
+- **App/** is the entry point, and `project.yml` describes the app target
+  for [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+Jinx is a sibling checkout, at `../../../Jinx` from `JiggleKit`.
+
+## Building
+
+    cd apple
+    xcodegen                   # writes Jiggle.xcodeproj, which isn't committed
+    open Jiggle.xcodeproj
+
+or from the command line:
+
+    xcodebuild -project Jiggle.xcodeproj -scheme Jiggle -destination platform=macOS -derivedDataPath build build
+
+Jinx needs iOS 27, so the simulator needs an iOS 27 runtime.
+
+The app has no server until it's given one in its settings: the server's
+tailnet URL, like `https://jiggle.example.ts.net`, which the device
+reaches by Tailscale.  On macOS, Settings… is under the app menu (⌘,).
+The Mac app has one window, Window → Jiggle or ⌘0.  Each server's library
+is kept in its own directory under Application Support, so changing the
+server keeps the old copy.
+
+The app can be pointed at a server with a launch argument, `-serverURL`,
+which lands in the same `UserDefaults` key the settings write.
+
+## Testing
+
+    cd apple/JiggleKit
+    swift test
+
+The tests that need a server run only when `JIGGLE_TEST_SERVER` names
+one.  They sync a fresh mirror and check what's in it against what the
+scratch server serves, so point them at that:
+
+    bin/scratch-server --fresh     # from the repository's top: var/scratch on :8740
+    JIGGLE_TEST_SERVER=http://localhost:8740 swift test
+
+## Installing
+
+    cd apple
+    bin/install            # the Mac app, into ~/Applications
+    bin/install --phone    # the iOS app, onto the paired iPhone
+
+This builds in Release with development signing, from the command line.
+The Mac install refuses to replace a copy that's running.  `--phone` needs
+the device paired and in Developer Mode; `--device NAME` picks one other
+than the only iPhone.
