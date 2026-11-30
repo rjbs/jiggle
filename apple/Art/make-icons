@@ -1,0 +1,17 @@
+#!/usr/bin/env perl
+use v5.36;
+
+# Builds the app icon set from Art/icon.png, a full-bleed square that's
+# opaque already: the system gives it its rounded corners.  It's only
+# scaled, to 1024 for iOS and to each of the sizes macOS still wants
+# listed one by one.  Needs ImageMagick.  Run from apple/.
+
+my $source = 'Art/icon.png';
+my $set    = 'App/Assets.xcassets/AppIcon.appiconset';
+
+for my $size (16, 32, 64, 128, 256, 512, 1024) {
+  system(
+    'magick', $source, '-resize', "${size}x$size", '-alpha', 'off', '-strip',
+    "$set/icon-$size.png",
+  ) == 0 or die "magick failed at $size\n";
+}

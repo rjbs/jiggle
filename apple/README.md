@@ -10,6 +10,10 @@ package so the two share everything they can.  It's shaped like
 - **JiggleUI** is the views, shared by both platforms.
 - **App/** is the entry point, and `project.yml` describes the app target
   for [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+- **Art/icon.png** is the app's icon at full size, a full-bleed opaque
+  square.  `Art/make-icons` (run from `apple/`, needs ImageMagick) scales
+  it into `App/Assets.xcassets/AppIcon.appiconset`: one 1024-pixel image
+  for iOS, and the sizes macOS still wants listed one by one.
 
 Jinx is a sibling checkout, at `../../../Jinx` from `JiggleKit`.
 
