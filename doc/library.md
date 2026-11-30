@@ -10,6 +10,13 @@ A library is a database and a directory.
 The database is given to each command as `--db`, and the directory as
 `--library`.  The database needn't be inside the directory.
 
+A new library begins with an empty database, made by
+
+    jiggle init --db FILE
+
+and an empty directory, which `serve` fills.  `init` won't touch a file
+that's already there.
+
 ## Files
 
 Every file is a **blob**, with a row in the database's `blob` table that
@@ -60,8 +67,7 @@ The `private_zone` table holds circles, each a `lat`, a `lon` and a
 `radius` in meters.  A photo taken inside one is published with no
 location.
 
-No command makes a new library, or changes a setting.  Settings are
-changed with `sqlite3`.
+No command changes a setting.  Settings are changed with `sqlite3`.
 
 ## A library that began with Perl Jiggle
 
