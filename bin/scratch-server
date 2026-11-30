@@ -10,8 +10,12 @@ use v5.36;
 #
 # A library is made by ingesting the samples through the server, as any
 # client would, and then publishing all but a few of them: the first two
-# photos are left pending and the next two made private, so a client that
-# shows only public photos can be seen to leave them out.
+# photos are left pending, the next two made private, and the fifth made
+# unlisted, so a client can be seen to leave them out, or to show the
+# unlisted one only in its album.  Then three albums are made: "Vienna", of
+# a dozen photos with the unlisted one among them, a cover, and a
+# description; "Snacks", of ten more; and "Kept private", of the two private
+# photos, which the site doesn't list.
 #
 # samples/ isn't in the repository: any directory of photos will do, given
 # as --samples.
@@ -100,13 +104,15 @@ sub publish ($url) {
 
   my ($query) = $jmap->call('Photo/query', { sort => [ { property => 'added' } ] });
   my @ids = $query->{ids}->@*;
-  @ids > 4 or die "too few samples to make a library of: @{[ scalar @ids ]}\n";
+  @ids >= 26 or die "too few samples to make a library of: @{[ scalar @ids ]}\n";
 
-  my @private = @ids[2, 3];
-  my @public  = @ids[4 .. $#ids];
+  my @private  = @ids[2, 3];
+  my $unlisted = $ids[4];
+  my @public   = @ids[5 .. $#ids];
 
   my %update = (
     (map {; $_ => { visibility => 'private' } } @private),
+    $unlisted => { visibility => 'unlisted' },
     (map {; $_ => { visibility => 'public'  } } @public),
   );
 
@@ -115,7 +121,22 @@ sub publish ($url) {
     die "publishing failed: " . JSON::PP->new->canonical->encode($failed) . "\n";
   }
 
-  say "published @{[ scalar @public ]} photos, made 2 private, left 2 pending";
+  say "published @{[ scalar @public ]} photos, made 2 private and 1 unlisted, left 2 pending";
+
+  # Made one at a time, so each has its own creation time, and the newest,
+  # "Kept private", would be first if it were listed.
+  my @albums = (
+    { slug => 'vienna', title => 'Vienna', photoIds => [ @ids[4 .. 15] ],
+      coverPhotoId => $ids[10], description => "Photos from **Vienna**, and around it." },
+    { slug => 'snacks', title => 'Snacks', photoIds => [ @ids[16 .. 25] ] },
+    { slug => 'kept-private', title => 'Kept private', photoIds => [ @private ] },
+  );
+  for my $album (@albums) {
+    sleep 1;
+    my ($made) = $jmap->call('Album/set', { create => { a => $album } });
+    $made->{created}{a} or die "making album $album->{title} failed\n";
+  }
+  say "made @{[ scalar @albums ]} albums";
 }
 
 package JMAP {

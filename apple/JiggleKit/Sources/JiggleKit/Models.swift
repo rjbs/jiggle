@@ -19,6 +19,10 @@ public struct Photo: Identifiable, Hashable, Sendable {
   public var id: String
   public var kind: Kind
   public var title: String
+  /// Markdown.  May be empty.
+  public var description: String
+  /// The photo's tags, in order of name, as the site shows them.
+  public var tags: [String]
   /// `public`, `unlisted`, `private`, or `pending`.
   public var visibility: String
   /// The time on the clock when it was taken, as the server has it, with
@@ -31,7 +35,12 @@ public struct Photo: Identifiable, Hashable, Sendable {
   /// Its renditions, by name, like `h480.webp`.
   public var renditions: [String: Rendition]
 
+  /// Whether the site lists the photo: on its home page, in its search,
+  /// and so on.
   public var isPublic: Bool { visibility == "public" }
+  /// Whether the site has a page for the photo at all: an unlisted photo
+  /// does, which only its albums link to.
+  public var isPublished: Bool { visibility == "public" || visibility == "unlisted" }
 
   public init?(_ object: SyncedObject) {
     self.init(key: object.key, id: object.id, value: object.value)
@@ -45,6 +54,8 @@ public struct Photo: Identifiable, Hashable, Sendable {
     self.id = id
     self.kind = kind
     self.title = v["title"]?.stringValue ?? ""
+    self.description = v["description"]?.stringValue ?? ""
+    self.tags = (v["tags"]?.objectValue ?? [:]).filter { $0.value.boolValue == true }.keys.sorted()
     self.visibility = visibility
     self.taken = v["taken"]?.stringValue
     self.added = v["added"]?.stringValue.flatMap(parseDate)
@@ -79,6 +90,10 @@ public struct Album: Identifiable, Hashable, Sendable {
   public var id: String
   public var slug: String
   public var title: String
+  /// Markdown.  May be empty.
+  public var description: String
+  /// When the album was made, if that's known.
+  public var created: Date?
   /// The photo that stands for the album; if nil, its first.
   public var coverPhotoId: String?
   public var photoIds: [String]
@@ -95,13 +110,28 @@ public struct Album: Identifiable, Hashable, Sendable {
     self.id = id
     self.slug = slug
     self.title = title
+    self.description = v["description"]?.stringValue ?? ""
+    self.created = v["created"]?.stringValue.flatMap(parseDate)
     self.coverPhotoId = v["coverPhotoId"]?.stringValue
     self.photoIds = v["photoIds"]?.arrayValue?.compactMap(\.stringValue) ?? []
   }
 }
 
-/// Reads a time as the server writes one that's set by the server, like
-/// `added`: RFC 3339, with a UTC offset.
+/// Reads a time the server wrote, like `added` or an album's `created`, as
+/// the site does: RFC 3339, perhaps with fractions of a second, which are
+/// dropped, and with a UTC offset or `Z`, or neither, which is read as UTC.
+/// Anything else, or a date that doesn't exist, is nil.
 func parseDate(_ s: String) -> Date? {
-  try? Date(s, strategy: .iso8601)
+  let pattern = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)?$/
+  guard let m = s.wholeMatch(of: pattern) else { return nil }
+  let n = [m.1, m.2, m.3, m.4, m.5, m.6].map { Int($0)! }
+  var utc = Calendar(identifier: .gregorian)
+  utc.timeZone = TimeZone(identifier: "UTC")!
+  let parts = DateComponents(year: n[0], month: n[1], day: n[2], hour: n[3], minute: n[4], second: n[5])
+  guard let date = utc.date(from: parts),
+        utc.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date) == parts else { return nil }
+  guard let zone = m.7, zone != "Z" else { return date }
+  let sign = zone.first == "-" ? -1.0 : 1.0
+  let offset = Double(Int(zone.dropFirst().prefix(2))! * 3600 + Int(zone.suffix(2))! * 60)
+  return date.addingTimeInterval(-sign * offset)
 }

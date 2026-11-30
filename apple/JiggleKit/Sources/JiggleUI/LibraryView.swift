@@ -1,43 +1,77 @@
 import JiggleKit
 import SwiftUI
 
-/// The library once it's open: the first sync's progress, then the stack.
+/// The library once it's open: the first sync's progress, then the photos
+/// and the albums, as tabs on an iPhone and a sidebar on the Mac.
 struct LibraryView: View {
   let library: Library
   let showSettings: () -> Void
 
   var body: some View {
-    NavigationStack {
+    switch library.phase {
+    case .syncing(let fetched, let total):
       Group {
-        switch library.phase {
-        case .syncing(let fetched, let total):
-          if let total, total > 0 {
-            ProgressView("Syncing photos…", value: Double(fetched), total: Double(total))
-              .padding()
-          } else {
-            ProgressView("Syncing photos…")
+        if let total, total > 0 {
+          ProgressView("Syncing photos…", value: Double(fetched), total: Double(total))
+            .padding()
+        } else {
+          ProgressView("Syncing photos…")
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+    case .failed(let message):
+      ContentUnavailableView("Can't read the library", systemImage: "exclamationmark.triangle", description: Text(message))
+    case .ready:
+      TabView {
+        Tab("Photos", systemImage: "photo.on.rectangle") {
+          LibrarySection(library: library, title: "Jiggle", showSettings: showSettings) {
+            if library.stack.isEmpty {
+              ContentUnavailableView("No public photos", systemImage: "photo.on.rectangle")
+            } else {
+              PhotoGrid(library: library, photos: library.stack)
+            }
           }
-        case .failed(let message):
-          ContentUnavailableView("Can't read the library", systemImage: "exclamationmark.triangle", description: Text(message))
-        case .ready:
-          if library.stack.isEmpty {
-            ContentUnavailableView("No public photos", systemImage: "photo.stack")
-          } else {
-            StackView(library: library)
+        }
+        Tab("Albums", systemImage: "rectangle.stack") {
+          LibrarySection(library: library, title: "Albums", showSettings: showSettings) {
+            AlbumList(library: library)
           }
         }
       }
-      .safeAreaInset(edge: .bottom) {
-        StatusBar(library: library)
-      }
-      .navigationTitle("Jiggle")
-      #if os(iOS)
-      .toolbar {
-        ToolbarItem(placement: .primaryAction) {
-          Button("Settings", systemImage: "gear", action: showSettings)
+      .tabViewStyle(.sidebarAdaptable)
+    }
+  }
+}
+
+/// One tab's worth: its own navigation, its title, the settings button on
+/// iOS, and the status of things behind it.
+struct LibrarySection<Content: View>: View {
+  let library: Library
+  let title: String
+  let showSettings: () -> Void
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    NavigationStack {
+      content
+        .safeAreaInset(edge: .bottom) {
+          StatusBar(library: library)
         }
-      }
-      #endif
+        .navigationTitle(title)
+        .navigationDestination(for: AlbumLink.self) { link in
+          if let album = library.albums[link.id] {
+            AlbumView(library: library, album: album)
+          } else {
+            ContentUnavailableView("No such album", systemImage: "rectangle.stack")
+          }
+        }
+        #if os(iOS)
+        .toolbar {
+          ToolbarItem(placement: .primaryAction) {
+            Button("Settings", systemImage: "gear", action: showSettings)
+          }
+        }
+        #endif
     }
   }
 }
