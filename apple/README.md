@@ -32,7 +32,8 @@ Jinx needs iOS 27, so the simulator needs an iOS 27 runtime.
 The app has no server until it's given one in its settings: the server's
 tailnet URL, like `https://jiggle.example.ts.net`, which the device
 reaches by Tailscale.  On macOS, Settings… is under the app menu (⌘,).
-The Mac app has one window, Window → Jiggle or ⌘0.  A photo in the stack
+The Mac app has one window, Window → Jiggle or ⌘0.  The photos and the
+albums are tabs on an iPhone and a sidebar on the Mac.  A photo in the stack
 opens full screen; a swipe, or an arrow key, moves through the stack, and
 the close button or Escape goes back to it.  Each server's library
 is kept in its own directory under Application Support, so changing the
@@ -56,8 +57,8 @@ scratch server serves, so point them at that:
 ## UI tests
 
 `UITests/` drives the iOS app in the simulator against a server: it opens
-a photo from the stack, swipes through, and closes it again, saving
-screenshots along the way.  They change nothing on the server.
+a photo from the stack, swipes through, and closes it again, and opens an
+album, saving screenshots along the way.  They change nothing on the server.
 
     bin/scratch-server --fresh     # from the repository's top
     cd apple

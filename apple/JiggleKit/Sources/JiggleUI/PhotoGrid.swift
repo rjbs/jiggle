@@ -1,17 +1,21 @@
 import JiggleKit
 import SwiftUI
 
-/// Every public photo, newest first, in a justified grid like the site's.
-/// Rows are laid out from the photos' sizes before any image arrives, and
-/// each image is fetched as its row comes near the screen.
-struct StackView: View {
+/// Photos in a justified grid like the site's, with something above them,
+/// if anything, such as an album's description.  Rows are laid out from the
+/// photos' sizes before any image arrives, and each image is fetched as its
+/// row comes near the screen.  A photo opens the viewer, which moves
+/// through these photos in this order.
+struct PhotoGrid<Header: View>: View {
   let library: Library
+  let photos: [Photo]
+  @ViewBuilder var header: Header
   @State private var width: Double = 0
   /// The photo the viewer shows, by id, while it's open.
   @State private var current: String?
   @State private var viewing = false
 
-  static let gap: Double = 2
+  static var gap: Double { 2 }
 
   /// The row height aimed for: a third of the width, so a phone shows
   /// about three landscape photos to a row, but no taller than the site's
@@ -21,7 +25,7 @@ struct StackView: View {
   }
 
   var body: some View {
-    let stack = library.stack
+    let stack = photos
     let layout = JustifiedLayout(
       aspectRatios: stack.map(Self.aspectRatio),
       width: width,
@@ -31,6 +35,7 @@ struct StackView: View {
     ScrollViewReader { proxy in
       ScrollView {
         LazyVStack(spacing: Self.gap) {
+          header
           ForEach(layout.rows, id: \.range.lowerBound) { row in
             HStack(spacing: Self.gap) {
               ForEach(stack[row.range]) { photo in
@@ -119,5 +124,11 @@ private struct Tile: View {
     }
     .accessibilityElement()
     .accessibilityLabel(photo.title.isEmpty ? (photo.kind == .video ? "Video" : "Photo") : photo.title)
+  }
+}
+
+extension PhotoGrid where Header == EmptyView {
+  init(library: Library, photos: [Photo]) {
+    self.init(library: library, photos: photos) { EmptyView() }
   }
 }

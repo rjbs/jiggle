@@ -73,4 +73,36 @@ final class JiggleUITests: XCTestCase {
     XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 5), "the stack didn't come back")
     screenshot("closed")
   }
+
+  var albums: XCUIElementQuery {
+    app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'album.'"))
+  }
+
+  /// The scratch server's albums, as the site would list them: "Snacks",
+  /// the newer, then "Vienna"; "Kept private", of private photos only, not
+  /// at all.  "Vienna" shows its dozen photos, one unlisted, and opens in
+  /// the viewer like the stack.
+  func testAlbums() throws {
+    app.tabBars.buttons["Albums"].tap()
+    XCTAssertTrue(albums.firstMatch.waitForExistence(timeout: 5), "no albums appeared")
+    XCTAssertEqual(albums.count, 2)
+    XCTAssertTrue(albums.element(boundBy: 0).label.hasPrefix("Snacks"), albums.element(boundBy: 0).label)
+    XCTAssertTrue(albums.element(boundBy: 1).label.hasPrefix("Vienna"), albums.element(boundBy: 1).label)
+    sleep(1)
+    screenshot("albums")
+
+    albums.element(boundBy: 1).tap()
+    XCTAssertTrue(app.navigationBars["Vienna"].waitForExistence(timeout: 5), "Vienna didn't open")
+    let description = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'and around it'"))
+    XCTAssertTrue(description.firstMatch.exists, "no description")
+    XCTAssertEqual(tiles.count, 12)
+    sleep(1)
+    screenshot("vienna")
+
+    let first = photoId(tiles.element(boundBy: 0))
+    tiles.element(boundBy: 0).tap()
+    checkShowing(first, "the album's first photo")
+    app.buttons["viewer.close"].tap()
+    XCTAssertTrue(app.navigationBars["Vienna"].waitForExistence(timeout: 5), "the album didn't come back")
+  }
 }
