@@ -1,0 +1,101 @@
+# Jiggle for iOS and macOS
+
+One SwiftUI app for both platforms, nearly all of it in the `JiggleKit`
+package so the two share everything they can.  It's shaped like
+[Juke's](https://github.com/rjbs/Juke/tree/main/apple).
+
+- **JiggleKit** keeps the library: a [Jinx](https://github.com/rjbs/jinx)
+  mirror of the server's Photos and Albums, and an in-memory index kept
+  current from Jinx's change stream.  It changes nothing on the server.
+- **JiggleUI** is the views, shared by both platforms.
+- **App/** is the entry point, and `project.yml` describes the app target
+  for [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+- **Art/icon.png** is the app's icon at full size, a full-bleed opaque
+  square.  `Art/make-icons` (run from `apple/`, needs ImageMagick) scales
+  it into `App/Assets.xcassets/AppIcon.appiconset`: one 1024-pixel image
+  for iOS, and the sizes macOS still wants listed one by one.
+
+Jinx is a sibling checkout, at `../../../Jinx` from `JiggleKit`.
+
+## Building
+
+    cd apple
+    xcodegen                   # writes Jiggle.xcodeproj, which isn't committed
+    open Jiggle.xcodeproj
+
+or from the command line:
+
+    xcodebuild -project Jiggle.xcodeproj -scheme Jiggle -destination platform=macOS -derivedDataPath build build
+
+Jinx needs iOS 27, so the simulator needs an iOS 27 runtime.
+
+The app has no server until it's given one in its settings: the server's
+tailnet URL, like `https://jiggle.example.ts.net`, which the device
+reaches by Tailscale.  On macOS, Settings… is under the app menu (⌘,).
+The Mac app has one window, Window → Jiggle or ⌘0.  A photo in the stack
+opens full screen; a swipe, or an arrow key, moves through the stack, and
+the close button or Escape goes back to it.  Each server's library
+is kept in its own directory under Application Support, so changing the
+server keeps the old copy.
+
+The app can be pointed at a server with a launch argument, `-serverURL`,
+which lands in the same `UserDefaults` key the settings write.
+
+## Testing
+
+    cd apple/JiggleKit
+    swift test
+
+The tests that need a server run only when `JIGGLE_TEST_SERVER` names
+one.  They sync a fresh mirror and check what's in it against what the
+scratch server serves, so point them at that:
+
+    bin/scratch-server --fresh     # from the repository's top: var/scratch on :8740
+    JIGGLE_TEST_SERVER=http://localhost:8740 swift test
+
+## UI tests
+
+`UITests/` drives the iOS app in the simulator against a server: it opens
+a photo from the stack, swipes through, and closes it again, saving
+screenshots along the way.  They change nothing on the server.
+
+    bin/scratch-server --fresh     # from the repository's top
+    cd apple
+    bin/ui-test                    # every UI test
+    bin/ui-test testViewer         # some of them
+
+`bin/ui-test` prints how each test went, keeps xcodebuild's full output in
+`build/ui-test/xcodebuild.log`, and exports the screenshots to
+`build/ui-test/screenshots`, named by test and step.  It uses a simulator
+called "Jiggle iPhone", making one if there isn't one.
+
+## Releasing to TestFlight
+
+This needs a paid Apple Developer Program membership on the team named in
+`project.yml`, and an app in App Store Connect whose bundle ID is
+`systems.semiotic.jiggle`.  Internal testers get every build without
+Apple's review; install the TestFlight app on each device, signed in with
+the same Apple ID.
+
+Then, for each build, from a clean working tree:
+
+    cd apple
+    bin/release
+
+That archives the app, signs it for distribution, and uploads it.  The
+build number is the number of commits on HEAD, so commit before
+releasing; the version shown to testers is `MARKETING_VERSION` in
+`project.yml`.  App Store Connect takes some minutes to process an
+upload, then TestFlight offers it.  `bin/release --no-upload` stops
+short, leaving an `.ipa` under `build/release`.
+
+## Installing without TestFlight
+
+    cd apple
+    bin/install            # the Mac app, into ~/Applications
+    bin/install --phone    # the iOS app, onto the paired iPhone
+
+This builds in Release with development signing, from the command line.
+The Mac install refuses to replace a copy that's running.  `--phone` needs
+the device paired and in Developer Mode; `--device NAME` picks one other
+than the only iPhone.

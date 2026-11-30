@@ -1,5 +1,6 @@
 // Command jiggle is jiggle: its server and its tools.
 //
+//	jiggle init --db FILE
 //	jiggle build --db FILE --library DIR --out DIR [--no-search] [--verify]
 //	jiggle serve --db FILE --library DIR [--site DIR] [--listen ADDR] [--tailnet NAME ...]
 //	jiggle backup --db FILE --to DIR [--keep N]
@@ -21,6 +22,8 @@ func main() {
 	ctx := context.Background()
 	var err error
 	switch os.Args[1] {
+	case "init":
+		err = runInit(ctx, os.Args[2:])
 	case "build":
 		err = runBuild(ctx, os.Args[2:])
 	case "sync":
@@ -41,7 +44,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: jiggle build|serve|backup|sync|ingest [options]; jiggle COMMAND -h for options")
+	fmt.Fprintln(os.Stderr, "usage: jiggle init|build|serve|backup|sync|ingest [options]; jiggle COMMAND -h for options")
 	os.Exit(2)
 }
 
