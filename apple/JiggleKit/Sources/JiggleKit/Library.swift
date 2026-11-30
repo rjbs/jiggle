@@ -38,6 +38,8 @@ public final class Library {
   public private(set) var albums: [String: Album] = [:]
   /// The public photos, newest first by when they were added.
   public private(set) var stack: [Photo] = []
+  /// The albums the site lists, in its order; see `albumList(of:photos:)`.
+  public private(set) var albumList: [Album] = []
   /// The last sync failure, if the most recent sync failed.
   public private(set) var syncFailure: String?
 
@@ -217,7 +219,7 @@ public final class Library {
     }
     self.photos = photos
     self.albums = albums
-    sortStack()
+    reindex()
   }
 
   private func apply(_ changeSet: ChangeSet) async throws {
@@ -228,7 +230,6 @@ public final class Library {
       case "Photo":
         for o in objects { if let p = Photo(o) { photos[p.id] = p; ids[p.key] = p.id } }
         for k in changes.destroyed { if let id = ids.removeValue(forKey: k) { photos[id] = nil } }
-        sortStack()
       case "Album":
         for o in objects { if let a = Album(o) { albums[a.id] = a; ids[a.key] = a.id } }
         for k in changes.destroyed { if let id = ids.removeValue(forKey: k) { albums[id] = nil } }
@@ -236,11 +237,55 @@ public final class Library {
         break
       }
     }
+    if !changeSet.types.isEmpty { reindex() }
   }
 
-  private func sortStack() {
+  /// Rebuilds what's made from the photos and albums together: the stack,
+  /// the album list, and so which grid images are kept.  Those are the
+  /// stack's, then those of the unlisted photos in listed albums, which
+  /// only an album shows.
+  private func reindex() {
     stack = Self.stack(of: photos.values)
-    thumbnails.reconcile(stack)
+    albumList = Self.albumList(of: albums.values, photos: photos)
+    var kept = stack
+    var seen = Set(stack.map(\.id))
+    for album in albumList {
+      for photo in photos(of: album) where seen.insert(photo.id).inserted {
+        kept.append(photo)
+      }
+    }
+    thumbnails.reconcile(kept)
+  }
+
+  /// An album's photos, in its order: those the site publishes, public
+  /// and unlisted, as the site's album page shows them.
+  public func photos(of album: Album) -> [Photo] {
+    Self.photos(of: album, in: photos)
+  }
+
+  /// The photo that stands for an album: its cover, if that's one of the
+  /// photos it shows, else its first.
+  public func cover(of album: Album) -> Photo? {
+    let shown = photos(of: album)
+    return shown.first { $0.id == album.coverPhotoId } ?? shown.first
+  }
+
+  nonisolated static func photos(of album: Album, in photos: [String: Photo]) -> [Photo] {
+    album.photoIds.compactMap { photos[$0] }.filter(\.isPublished)
+  }
+
+  /// The albums the site lists, in its order: each with a public photo,
+  /// newest first by when it was made, those with no date last, by
+  /// title.
+  nonisolated static func albumList(of albums: some Sequence<Album>, photos: [String: Photo]) -> [Album] {
+    albums
+      .filter { album in album.photoIds.contains { photos[$0]?.isPublic == true } }
+      .sorted { a, b in
+        if (a.created == nil) != (b.created == nil) { return a.created != nil }
+        if let x = a.created, let y = b.created, x != y { return x > y }
+        // As the site does: titles case-folded, compared by code point.
+        return a.title.folding(options: .caseInsensitive, locale: nil) < b.title.folding(options: .caseInsensitive, locale: nil)
+      }
   }
 
   /// The public photos among `photos`, newest first by when they were

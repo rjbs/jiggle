@@ -27,8 +27,13 @@ func checkDate(_ text: String, is expected: TimeInterval?, sourceLocation: Sourc
 @Test func dates() {
   checkDate("2026-11-29T19:20:13-05:00", is: 1_795_998_013)
   checkDate("2026-11-30T00:20:13Z", is: 1_795_998_013)
-  checkDate("2026-11-29T19:20:13", is: nil)
+  checkDate("2026-11-30T00:20:13", is: 1_795_998_013)
+  checkDate("2026-11-30T00:20:13.5Z", is: 1_795_998_013)
+  checkDate("2026-11-30T05:35:13+05:15", is: 1_795_998_013)
+  checkDate("2026-02-30T12:00:00Z", is: nil)
+  checkDate("2026-11-30", is: nil)
   checkDate("2026", is: nil)
+  checkDate("", is: nil)
 }
 
 @Test func stackOrder() {
