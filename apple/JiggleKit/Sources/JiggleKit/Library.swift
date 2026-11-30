@@ -45,6 +45,10 @@ public final class Library {
 
   @ObservationIgnored let engine: SyncEngine<GRDBSyncStore>
   @ObservationIgnored let blobs: BlobStore<GRDBSyncStore>
+  /// The server, for the calls made outside the mirror: importing.
+  @ObservationIgnored let transport: JMAPClient
+  @ObservationIgnored let accountId: String
+  @ObservationIgnored var session: Session?
   /// The grid's images, every one kept on the device.
   public let thumbnails: Thumbnails
   /// Renditions decoded for drawing.
@@ -52,9 +56,11 @@ public final class Library {
   @ObservationIgnored private var ids: [LocalKey: String] = [:]
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
 
-  init(engine: SyncEngine<GRDBSyncStore>, blobs: BlobStore<GRDBSyncStore>, directory: URL) {
+  init(engine: SyncEngine<GRDBSyncStore>, blobs: BlobStore<GRDBSyncStore>, transport: JMAPClient, accountId: String, directory: URL) {
     self.engine = engine
     self.blobs = blobs
+    self.transport = transport
+    self.accountId = accountId
     self.thumbnails = Thumbnails(blobs: blobs, file: directory.appending(path: "thumbnails.json"))
     self.images = ImageCache(library: self)
   }
@@ -97,7 +103,7 @@ public final class Library {
       directory: directory.appending(path: "renditions"),
       cacheLimit: 1024 * 1024 * 1024
     ))
-    return Library(engine: engine, blobs: blobs, directory: directory)
+    return Library(engine: engine, blobs: blobs, transport: transport, accountId: accountId, directory: directory)
   }
 
   private static func account(from transport: JMAPClient, rememberedIn file: URL) async throws -> String {

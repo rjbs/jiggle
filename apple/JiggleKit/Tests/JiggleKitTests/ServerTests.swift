@@ -1,5 +1,9 @@
+import CoreGraphics
 import Foundation
+import ImageIO
+import JinxJSON
 import Testing
+import UniformTypeIdentifiers
 @testable import JiggleKit
 
 // These run against a live server, named by JIGGLE_TEST_SERVER, and are
@@ -20,19 +24,6 @@ func openLibrary() async throws -> Library {
   return library
 }
 
-// The scratch server publishes all but five of its photos to the stack:
-// it leaves two pending, makes two private, and makes one unlisted.
-@Test(.enabled(if: testServer != nil))
-@MainActor
-func sync() async throws {
-  let library = try await openLibrary()
-  defer { library.stop() }
-  #expect(library.photos.count > 4)
-  #expect(library.stack.count == library.photos.count - 5)
-  #expect(library.stack.allSatisfy { $0.isPublic })
-  #expect(library.stack.allSatisfy { $0.renditions["h480.webp"] != nil })
-}
-
 // eventually waits, by default up to ten seconds, for a condition.
 @MainActor
 func eventually(_ what: String, within seconds: Double = 10, _ condition: () async throws -> Bool) async throws {
@@ -43,53 +34,125 @@ func eventually(_ what: String, within seconds: Double = 10, _ condition: () asy
   Issue.record("never: \(what)")
 }
 
-// Every photo in the stack has its grid image kept, pinned, and it can be
-// decoded at the size the grid wants.
-@Test(.enabled(if: testServer != nil))
+// newJPEG writes a small JPEG of random pixels, so that no library has it
+// already, and returns its file.
+func newJPEG() throws -> URL {
+  let side = 64
+  var pixels = (0..<(side * side * 4)).map { _ in UInt8.random(in: 0...255) }
+  let context = try #require(CGContext(
+    data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+  ))
+  let image = try #require(context.makeImage())
+  let file = FileManager.default.temporaryDirectory.appending(path: "jigglekit-\(UUID()).jpg")
+  let destination = try #require(CGImageDestinationCreateWithURL(file as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+  CGImageDestinationAddImage(destination, image, nil)
+  #expect(CGImageDestinationFinalize(destination))
+  return file
+}
+
+// The live tests run one at a time: importing adds a photo to the server
+// for a moment, which another test counting photos mustn't see.
+@Suite(.serialized, .enabled(if: testServer != nil))
 @MainActor
-func thumbnails() async throws {
-  let library = try await openLibrary()
-  defer { library.stop() }
-  let thumbnails = library.thumbnails
-  // The unlisted photo is in an album, so its image is kept too.
-  #expect(thumbnails.wanted == library.stack.count + 1)
-  try await eventually("every image kept") { thumbnails.present == thumbnails.wanted }
-  for photo in library.photos.values where photo.isPublished {
-    let rendition = try #require(photo.renditions[Thumbnails.rendition])
-    let record = try await library.blobs.status(rendition.blobId)
-    #expect(record?.isPinned == true && record?.isComplete == true, "\(photo.id)")
+struct LiveServer {
+  // The scratch server publishes all but five of its photos to the stack:
+  // it leaves two pending, makes two private, and makes one unlisted.
+  @Test func sync() async throws {
+    let library = try await openLibrary()
+    defer { library.stop() }
+    #expect(library.photos.count > 4)
+    #expect(library.stack.count == library.photos.count - 5)
+    #expect(library.stack.allSatisfy { $0.isPublic })
+    #expect(library.stack.allSatisfy { $0.renditions["h480.webp"] != nil })
   }
-  let first = try #require(library.stack.first?.renditions[Thumbnails.rendition])
-  let image = try #require(await library.images.image(first, maxPixels: 300))
-  #expect(max(image.width, image.height) == 300)
-}
 
-// The scratch server's albums: "Snacks" and "Vienna" are listed, newest
-// first, and "Kept private", of private photos only, isn't.  "Vienna" has
-// an unlisted photo among its dozen, and its cover set.
-@Test(.enabled(if: testServer != nil))
-@MainActor
-func albums() async throws {
-  let library = try await openLibrary()
-  defer { library.stop() }
-  #expect(library.albums.count == 3)
-  #expect(library.albumList.map(\.title) == ["Snacks", "Vienna"])
-  let vienna = try #require(library.albumList.first { $0.title == "Vienna" })
-  let shown = library.photos(of: vienna)
-  #expect(shown.count == 12)
-  #expect(shown.contains { $0.visibility == "unlisted" })
-  #expect(library.cover(of: vienna)?.id == vienna.coverPhotoId)
-  #expect(vienna.description.contains("**Vienna**"))
-}
+  // Every photo in the stack has its grid image kept, pinned, and it can be
+  // decoded at the size the grid wants.
+  @Test func thumbnails() async throws {
+    let library = try await openLibrary()
+    defer { library.stop() }
+    let thumbnails = library.thumbnails
+    // The unlisted photo is in an album, so its image is kept too.
+    #expect(thumbnails.wanted == library.stack.count + 1)
+    try await eventually("every image kept") { thumbnails.present == thumbnails.wanted }
+    for photo in library.photos.values where photo.isPublished {
+      let rendition = try #require(photo.renditions[Thumbnails.rendition])
+      let record = try await library.blobs.status(rendition.blobId)
+      #expect(record?.isPinned == true && record?.isComplete == true, "\(photo.id)")
+    }
+    let first = try #require(library.stack.first?.renditions[Thumbnails.rendition])
+    let image = try #require(await library.images.image(first, maxPixels: 300))
+    #expect(max(image.width, image.height) == 300)
+  }
 
-// The scratch server titles four photos "Sachertorte" in some way, but
-// only one of them is listed: the others are unlisted and private.
-@Test(.enabled(if: testServer != nil))
-@MainActor
-func searching() async throws {
-  let library = try await openLibrary()
-  defer { library.stop() }
-  #expect(library.search("sachertorte").map(\.title) == ["Sachertorte"])
-  #expect(library.search("vienna").count == 2)
-  #expect(library.search("cafe sacher").count == 1)
+  // The scratch server's albums: "Snacks" and "Vienna" are listed, newest
+  // first, and "Kept private", of private photos only, isn't.  "Vienna" has
+  // an unlisted photo among its dozen, and its cover set.
+  @Test func albums() async throws {
+    let library = try await openLibrary()
+    defer { library.stop() }
+    #expect(library.albums.count == 3)
+    #expect(library.albumList.map(\.title) == ["Snacks", "Vienna"])
+    let vienna = try #require(library.albumList.first { $0.title == "Vienna" })
+    let shown = library.photos(of: vienna)
+    #expect(shown.count == 12)
+    #expect(shown.contains { $0.visibility == "unlisted" })
+    #expect(library.cover(of: vienna)?.id == vienna.coverPhotoId)
+    #expect(vienna.description.contains("**Vienna**"))
+  }
+
+  // The scratch server titles four photos "Sachertorte" in some way, but
+  // only one of them is listed: the others are unlisted and private.
+  @Test func searching() async throws {
+    let library = try await openLibrary()
+    defer { library.stop() }
+    #expect(library.search("sachertorte").map(\.title) == ["Sachertorte"])
+    #expect(library.search("vienna").count == 2)
+    #expect(library.search("cafe sacher").count == 1)
+  }
+
+  // A file the library has already, here a photo's own original, isn't
+  // imported again: the server names the photo that has it.
+  @Test func importingAgain() async throws {
+    let library = try await openLibrary()
+    defer { library.stop() }
+    let photo = try #require(library.stack.first { $0.kind == .photo })
+    let original = try await library.blobs.download(try #require(photo.blobId))
+    let outcome = try await library.importFile(at: original, name: "again.jpg", modified: nil, contentType: "image/jpeg")
+    #expect(outcome == .alreadyInLibrary(photoId: photo.id))
+  }
+
+  // A new file is uploaded and imported, pending, and the mirror learns
+  // when the import is done.  The photo is destroyed afterward, so the
+  // scratch library is as it was.
+  @Test func importingNew() async throws {
+    let library = try await openLibrary()
+    defer { library.stop() }
+    let file = try newJPEG()
+    let outcome = try await library.importFile(at: file, name: "noise.jpg", modified: Date(), contentType: "image/jpeg")
+    guard case .importing(let id) = outcome else {
+      Issue.record("not imported: \(outcome)")
+      return
+    }
+    try await eventually("the import done", within: 60) { library.photos[id]?.isImported == true }
+    let photo = try #require(library.photos[id])
+    #expect(photo.visibility == "pending")
+    #expect(photo.renditions[Thumbnails.rendition] != nil)
+
+    _ = try await library.call("Photo/set", ["destroy": .array([.string(id)])])
+    library.syncNow()
+    try await eventually("the photo gone") { library.photos[id] == nil }
+  }
+
+  // A file that isn't a photo or a video is refused.
+  @Test func importingNonsense() async throws {
+    let library = try await openLibrary()
+    defer { library.stop() }
+    let file = FileManager.default.temporaryDirectory.appending(path: "jigglekit-\(UUID()).txt")
+    try Data("not a photo, \(UUID())\n".utf8).write(to: file)
+    await #expect(throws: ServerRefusal.self) {
+      try await library.importFile(at: file, name: "nonsense.txt", modified: nil, contentType: "text/plain")
+    }
+  }
 }

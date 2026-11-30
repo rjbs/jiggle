@@ -32,6 +32,10 @@ public struct Photo: Identifiable, Hashable, Sendable {
   public var added: Date?
   /// The original.  Nil for a photo whose first import isn't done.
   public var blobId: String?
+  /// Why the photo's last import failed, if it did.
+  public var importError: String?
+  /// Whether an import of the photo is under way.
+  public var isImporting: Bool
   /// Its renditions, by name, like `h480.webp`.
   public var renditions: [String: Rendition]
   /// Its title, description, and tags, folded for searching; see
@@ -42,6 +46,10 @@ public struct Photo: Identifiable, Hashable, Sendable {
   /// Whether the site lists the photo: on its home page, in its search,
   /// and so on.
   public var isPublic: Bool { visibility == "public" }
+  /// Whether the server has the photo's original and has made its
+  /// renditions: its first import is done, and no other is under way.
+  public var isImported: Bool { blobId != nil && !isImporting && importError == nil }
+
   /// Whether the site has a page for the photo at all: an unlisted photo
   /// does, which only its albums link to.
   public var isPublished: Bool { visibility == "public" || visibility == "unlisted" }
@@ -64,6 +72,9 @@ public struct Photo: Identifiable, Hashable, Sendable {
     self.taken = v["taken"]?.stringValue
     self.added = v["added"]?.stringValue.flatMap(parseDate)
     self.blobId = v["blobId"]?.stringValue
+    let job = v["importJob"]?.objectValue
+    self.importError = job?["error"]?.stringValue
+    self.isImporting = job != nil && importError == nil
     self.renditions = (v["renditions"]?.objectValue ?? [:]).compactMapValues(Rendition.init)
     self.searchText = foldForSearch(([title, description] + tags + tags.map { $0.replacingOccurrences(of: "-", with: " ") }).joined(separator: "\n"))
   }
