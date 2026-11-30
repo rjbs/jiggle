@@ -1,5 +1,6 @@
 #!/usr/bin/env perl
 use v5.36;
+use utf8;
 
 # scratch-server: serve a disposable library, for tests that need a server
 # (the Swift client's live tests and UI tests) and must never touch a real
@@ -15,7 +16,8 @@ use v5.36;
 # unlisted one only in its album.  Then three albums are made: "Vienna", of
 # a dozen photos with the unlisted one among them, a cover, and a
 # description; "Snacks", of ten more; and "Kept private", of the two private
-# photos, which the site doesn't list.
+# photos, which the site doesn't list.  A few photos are given titles,
+# descriptions, and tags, for searching.
 #
 # samples/ isn't in the repository: any directory of photos will do, given
 # as --samples.
@@ -115,6 +117,18 @@ sub publish ($url) {
     $unlisted => { visibility => 'unlisted' },
     (map {; $_ => { visibility => 'public'  } } @public),
   );
+
+  # Words to search for.  Two public photos have them, and so do the
+  # unlisted photo and a private one, which a search mustn't find.
+  my %words = (
+    $public[0] => { title => 'Sachertorte', description => 'At the *Café* Sacher.', tags => { cake => \1, vienna => \1 } },
+    $public[1] => { title => 'Dinner menu', tags => { vienna => \1, 'high-st' => \1 } },
+    $unlisted  => { title => 'Another Sachertorte' },
+    $private[0] => { title => 'Sachertorte, kept private' },
+  );
+  for my $id (keys %words) {
+    $update{$id} = { $update{$id}->%*, $words{$id}->%* };
+  }
 
   my ($set) = $jmap->call('Photo/set', { update => \%update });
   if (my $failed = $set->{notUpdated}) {

@@ -81,3 +81,15 @@ func albums() async throws {
   #expect(library.cover(of: vienna)?.id == vienna.coverPhotoId)
   #expect(vienna.description.contains("**Vienna**"))
 }
+
+// The scratch server titles four photos "Sachertorte" in some way, but
+// only one of them is listed: the others are unlisted and private.
+@Test(.enabled(if: testServer != nil))
+@MainActor
+func searching() async throws {
+  let library = try await openLibrary()
+  defer { library.stop() }
+  #expect(library.search("sachertorte").map(\.title) == ["Sachertorte"])
+  #expect(library.search("vienna").count == 2)
+  #expect(library.search("cafe sacher").count == 1)
+}
