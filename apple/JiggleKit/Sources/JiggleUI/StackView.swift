@@ -7,6 +7,9 @@ import SwiftUI
 struct StackView: View {
   let library: Library
   @State private var width: Double = 0
+  /// The photo the viewer shows, by id, while it's open.
+  @State private var current: String?
+  @State private var viewing = false
 
   static let gap: Double = 2
 
@@ -25,20 +28,48 @@ struct StackView: View {
       targetHeight: Self.targetHeight(for: width),
       gap: Self.gap
     )
-    ScrollView {
-      LazyVStack(spacing: Self.gap) {
-        ForEach(layout.rows, id: \.range.lowerBound) { row in
-          HStack(spacing: Self.gap) {
-            ForEach(stack[row.range]) { photo in
-              Tile(library: library, photo: photo)
+    ScrollViewReader { proxy in
+      ScrollView {
+        LazyVStack(spacing: Self.gap) {
+          ForEach(layout.rows, id: \.range.lowerBound) { row in
+            HStack(spacing: Self.gap) {
+              ForEach(stack[row.range]) { photo in
+                Button {
+                  current = photo.id
+                  viewing = true
+                } label: {
+                  Tile(library: library, photo: photo)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("tile.\(photo.id)")
                 .frame(width: row.height * Self.aspectRatio(photo), height: row.height)
+              }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
         }
       }
+      .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+      .onChange(of: viewing) { _, isViewing in
+        // Closing the viewer leaves the grid showing the photo it ended
+        // on, which may be far from the one that was tapped.
+        guard !isViewing, let id = current,
+              let i = stack.firstIndex(where: { $0.id == id }),
+              let row = layout.rows.first(where: { $0.range.contains(i) }) else { return }
+        proxy.scrollTo(row.range.lowerBound, anchor: .center)
+      }
     }
-    .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+    #if os(iOS)
+    .fullScreenCover(isPresented: $viewing) {
+      Viewer(library: library, photos: stack, current: $current) { viewing = false }
+    }
+    #else
+    .overlay {
+      if viewing {
+        Viewer(library: library, photos: stack, current: $current) { viewing = false }
+      }
+    }
+    #endif
   }
 
   /// A photo's shape, from the rendition the grid draws, which is turned

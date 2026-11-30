@@ -32,7 +32,9 @@ Jinx needs iOS 27, so the simulator needs an iOS 27 runtime.
 The app has no server until it's given one in its settings: the server's
 tailnet URL, like `https://jiggle.example.ts.net`, which the device
 reaches by Tailscale.  On macOS, Settings… is under the app menu (⌘,).
-The Mac app has one window, Window → Jiggle or ⌘0.  Each server's library
+The Mac app has one window, Window → Jiggle or ⌘0.  A photo in the stack
+opens full screen; a swipe, or an arrow key, moves through the stack, and
+the close button or Escape goes back to it.  Each server's library
 is kept in its own directory under Application Support, so changing the
 server keeps the old copy.
 
@@ -50,6 +52,22 @@ scratch server serves, so point them at that:
 
     bin/scratch-server --fresh     # from the repository's top: var/scratch on :8740
     JIGGLE_TEST_SERVER=http://localhost:8740 swift test
+
+## UI tests
+
+`UITests/` drives the iOS app in the simulator against a server: it opens
+a photo from the stack, swipes through, and closes it again, saving
+screenshots along the way.  They change nothing on the server.
+
+    bin/scratch-server --fresh     # from the repository's top
+    cd apple
+    bin/ui-test                    # every UI test
+    bin/ui-test testViewer         # some of them
+
+`bin/ui-test` prints how each test went, keeps xcodebuild's full output in
+`build/ui-test/xcodebuild.log`, and exports the screenshots to
+`build/ui-test/screenshots`, named by test and step.  It uses a simulator
+called "Jiggle iPhone", making one if there isn't one.
 
 ## Releasing to TestFlight
 
