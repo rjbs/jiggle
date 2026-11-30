@@ -1,0 +1,157 @@
+#!/usr/bin/env perl
+use v5.36;
+
+# scratch-server: serve a disposable library, for tests that need a server
+# (the Swift client's live tests and UI tests) and must never touch a real
+# library.
+#
+#   bin/scratch-server                 # serve var/scratch on :8740
+#   bin/scratch-server --fresh         # first make it again from the samples
+#
+# A library is made by ingesting the samples through the server, as any
+# client would, and then publishing all but a few of them: the first two
+# photos are left pending and the next two made private, so a client that
+# shows only public photos can be seen to leave them out.
+#
+# samples/ isn't in the repository: any directory of photos will do, given
+# as --samples.
+
+use Getopt::Long::Descriptive;
+use HTTP::Tiny;
+use JSON::PP;
+use Path::Tiny;
+
+$|++;
+
+my ($opt, $usage) = describe_options(
+  '%c %o',
+  [ 'samples=s', 'photos to make a library of', { default => 'samples/pic-dump' } ],
+  [ 'dir=s',     'where the scratch library is', { default => 'var/scratch' } ],
+  [ 'listen=s',  'address to serve', { default => 'localhost:8740' } ],
+  [ 'fresh',     'discard the scratch library and make it again' ],
+  [],
+  [ 'help|h', 'show this help', { shortcircuit => 1 } ],
+);
+print($usage->text), exit if $opt->help;
+
+system('go', 'build', '-o', 'var/jiggle', './cmd/jiggle') == 0
+  or die "building jiggle failed\n";
+
+my $dir = path($opt->dir);
+my $db  = $dir->child('jiggle.sqlite');
+my $url = 'http://' . $opt->listen;
+
+my @serve = (
+  'var/jiggle', 'serve',
+  '--db', "$db", '--library', $dir->child('library')->stringify,
+  '--listen', $opt->listen,
+);
+
+if (!$opt->fresh && -e $db) {
+  exec @serve;
+  die "can't run var/jiggle: $!\n";
+}
+
+-d $opt->samples or die "no samples at @{[ $opt->samples ]}; see --samples\n";
+
+# Originals are kept read-only, and so are the directories that hold them.
+system('chmod', '-R', 'u+w', "$dir") if -e $dir;
+$dir->remove_tree;
+$dir->child('library')->mkdir;
+system('var/jiggle', 'init', '--db', "$db") == 0
+  or die "making the database failed\n";
+
+my $pid = fork // die "can't fork: $!\n";
+if ($pid == 0) {
+  exec @serve;
+  die "can't run var/jiggle: $!\n";
+}
+
+# If anything below dies, the server mustn't be left running.
+my $ok = eval {
+  wait_for_server($url);
+  system('var/jiggle', 'ingest', '--url', $url, $opt->samples) == 0
+    or die "ingesting the samples failed\n";
+  publish($url);
+  1;
+};
+unless ($ok) {
+  kill TERM => $pid;
+  waitpid $pid, 0;
+  die $@;
+}
+
+say "serving the scratch library at $url";
+$SIG{$_} = sub { kill TERM => $pid } for qw(INT TERM);
+waitpid $pid, 0;
+exit($? >> 8);
+
+sub wait_for_server ($url) {
+  my $http = HTTP::Tiny->new(timeout => 2);
+  for (1 .. 50) {
+    return if $http->get("$url/.well-known/jmap")->{success};
+    select undef, undef, undef, 0.2;
+  }
+  die "the server at $url never answered\n";
+}
+
+sub publish ($url) {
+  my $jmap = JMAP->new($url);
+
+  my ($query) = $jmap->call('Photo/query', { sort => [ { property => 'added' } ] });
+  my @ids = $query->{ids}->@*;
+  @ids > 4 or die "too few samples to make a library of: @{[ scalar @ids ]}\n";
+
+  my @private = @ids[2, 3];
+  my @public  = @ids[4 .. $#ids];
+
+  my %update = (
+    (map {; $_ => { visibility => 'private' } } @private),
+    (map {; $_ => { visibility => 'public'  } } @public),
+  );
+
+  my ($set) = $jmap->call('Photo/set', { update => \%update });
+  if (my $failed = $set->{notUpdated}) {
+    die "publishing failed: " . JSON::PP->new->canonical->encode($failed) . "\n";
+  }
+
+  say "published @{[ scalar @public ]} photos, made 2 private, left 2 pending";
+}
+
+package JMAP {
+  # Just enough of a JMAP client to make the calls above.
+  use constant CAPABILITY => 'https://semiotic.systems/jmap/jiggle';
+
+  sub new ($class, $base) {
+    my $http = HTTP::Tiny->new;
+    my $res  = $http->get("$base/.well-known/jmap");
+    $res->{success} or die "no session at $base: $res->{status} $res->{reason}\n";
+    my $session = JSON::PP::decode_json($res->{content});
+
+    my $account = $session->{primaryAccounts}{+CAPABILITY}
+      // die "the server at $base has no account of photos\n";
+
+    # The session's apiUrl may name the server by another name than the
+    # one we reached it by, so keep only its path.
+    my ($path) = $session->{apiUrl} =~ m{^(?:https?://[^/]+)?(/.*)$};
+
+    return bless { http => $http, api => "$base$path", account => $account }, $class;
+  }
+
+  sub call ($self, $method, $args) {
+    my $body = JSON::PP::encode_json({
+      using       => [ 'urn:ietf:params:jmap:core', CAPABILITY ],
+      methodCalls => [ [ $method, { accountId => $self->{account}, %$args }, 'a' ] ],
+    });
+
+    my $res = $self->{http}->post($self->{api}, {
+      headers => { 'Content-Type' => 'application/json' },
+      content => $body,
+    });
+    $res->{success} or die "$method: $res->{status} $res->{reason}\n";
+
+    my ($name, $result) = JSON::PP::decode_json($res->{content})->{methodResponses}[0]->@*;
+    $name eq 'error' and die "$method: $result->{type}\n";
+    return $result;
+  }
+}

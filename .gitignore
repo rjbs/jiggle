@@ -7,3 +7,6 @@
 
 # Copied in from imprint by its build-site
 /doc/web/docs/imprint.css
+
+# The scratch server and its build; see bin/scratch-server.
+/var/
