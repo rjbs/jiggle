@@ -42,15 +42,23 @@ public final class Library {
   public private(set) var syncFailure: String?
 
   @ObservationIgnored let engine: SyncEngine<GRDBSyncStore>
+  @ObservationIgnored let blobs: BlobStore<GRDBSyncStore>
+  /// The grid's images, every one kept on the device.
+  public let thumbnails: Thumbnails
+  /// Renditions decoded for drawing.
+  @ObservationIgnored public private(set) var images: ImageCache!
   @ObservationIgnored private var ids: [LocalKey: String] = [:]
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
 
-  init(engine: SyncEngine<GRDBSyncStore>) {
+  init(engine: SyncEngine<GRDBSyncStore>, blobs: BlobStore<GRDBSyncStore>, directory: URL) {
     self.engine = engine
+    self.blobs = blobs
+    self.thumbnails = Thumbnails(blobs: blobs, file: directory.appending(path: "thumbnails.json"))
+    self.images = ImageCache(library: self)
   }
 
-  /// Opens the library for the server at `server`, keeping its mirror
-  /// under `directory`.
+  /// Opens the library for the server at `server`, keeping its mirror and
+  /// its renditions under `directory`.
   ///
   /// The server names the account, and the name is remembered in
   /// `directory`, so once a library has been opened it opens again with
@@ -81,7 +89,13 @@ public final class Library {
       transport: transport,
       store: store
     )
-    return Library(engine: engine)
+    // The grid's images are pinned, and don't count against the limit,
+    // which is for the larger renditions, fetched as they're looked at.
+    let blobs = await engine.makeBlobStore(.init(
+      directory: directory.appending(path: "renditions"),
+      cacheLimit: 1024 * 1024 * 1024
+    ))
+    return Library(engine: engine, blobs: blobs, directory: directory)
   }
 
   private static func account(from transport: JMAPClient, rememberedIn file: URL) async throws -> String {
@@ -164,11 +178,24 @@ public final class Library {
   public func stop() {
     tasks.forEach { $0.cancel() }
     tasks = []
+    thumbnails.stop()
   }
 
   /// Asks for a sync now, as after the app comes to the foreground.
   public func syncNow() {
     Task { await engine.requestSync() }
+  }
+
+  // MARK: - Renditions
+
+  /// A rendition as a local file, downloading it if it isn't here.  The
+  /// grid's rendition is pinned as it comes, as the thumbnails would pin
+  /// it anyway; any other is cached.
+  func file(for rendition: Rendition) async throws -> URL {
+    let keep = thumbnails.wants(rendition.blobId)
+    let url = try await blobs.download(rendition.blobId, contentType: "image/webp", pin: keep)
+    if keep { thumbnails.noteFetched(rendition.blobId) }
+    return url
   }
 
   // MARK: - Index
@@ -207,6 +234,7 @@ public final class Library {
 
   private func sortStack() {
     stack = Self.stack(of: photos.values)
+    thumbnails.reconcile(stack)
   }
 
   /// The public photos among `photos`, newest first by when they were

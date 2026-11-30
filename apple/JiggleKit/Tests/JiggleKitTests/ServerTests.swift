@@ -32,3 +32,33 @@ func sync() async throws {
   #expect(library.stack.allSatisfy { $0.isPublic })
   #expect(library.stack.allSatisfy { $0.renditions["h480.webp"] != nil })
 }
+
+// eventually waits, by default up to ten seconds, for a condition.
+@MainActor
+func eventually(_ what: String, within seconds: Double = 10, _ condition: () async throws -> Bool) async throws {
+  for _ in 0..<Int(seconds * 20) {
+    if try await condition() { return }
+    try await Task.sleep(for: .milliseconds(50))
+  }
+  Issue.record("never: \(what)")
+}
+
+// Every photo in the stack has its grid image kept, pinned, and it can be
+// decoded at the size the grid wants.
+@Test(.enabled(if: testServer != nil))
+@MainActor
+func thumbnails() async throws {
+  let library = try await openLibrary()
+  defer { library.stop() }
+  let thumbnails = library.thumbnails
+  #expect(thumbnails.wanted == library.stack.count)
+  try await eventually("every image kept") { thumbnails.present == thumbnails.wanted }
+  for photo in library.stack {
+    let rendition = try #require(photo.renditions[Thumbnails.rendition])
+    let record = try await library.blobs.status(rendition.blobId)
+    #expect(record?.isPinned == true && record?.isComplete == true, "\(photo.id)")
+  }
+  let first = try #require(library.stack.first?.renditions[Thumbnails.rendition])
+  let image = try #require(await library.images.image(first, maxPixels: 300))
+  #expect(max(image.width, image.height) == 300)
+}
