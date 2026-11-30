@@ -105,4 +105,44 @@ final class JiggleUITests: XCTestCase {
     app.buttons["viewer.close"].tap()
     XCTAssertTrue(app.navigationBars["Vienna"].waitForExistence(timeout: 5), "the album didn't come back")
   }
+
+  /// Searching the scratch server: "sachertorte" finds the one listed
+  /// photo so titled, not the unlisted or private ones; "vienna" finds the
+  /// two photos with that tag; and nonsense finds nothing.
+  func testSearch() throws {
+    app.tabBars.buttons["Search"].tap()
+    let field = app.searchFields.firstMatch
+    XCTAssertTrue(field.waitForExistence(timeout: 5), "no search field")
+    field.tap()
+
+    field.typeText("sachertorte")
+    XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 5), "nothing found")
+    XCTAssertEqual(tiles.count, 1)
+    screenshot("sachertorte")
+
+    let found = photoId(tiles.element(boundBy: 0))
+    tiles.element(boundBy: 0).tap()
+    checkShowing(found, "the photo found")
+    app.buttons["viewer.close"].tap()
+
+    field.tap()
+    field.clearText()
+    field.typeText("vienna")
+    XCTAssertTrue(app.staticTexts["search.count"].waitForExistence(timeout: 5), "nothing found")
+    XCTAssertEqual(tiles.count, 2)
+
+    field.clearText()
+    field.typeText("zzyzx")
+    XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'zzyzx'")).firstMatch.waitForExistence(timeout: 5), "no word of nothing found")
+    XCTAssertEqual(tiles.count, 0)
+    screenshot("nothing")
+  }
+}
+
+extension XCUIElement {
+  /// Deletes whatever is in a text field.
+  func clearText() {
+    guard let text = value as? String, !text.isEmpty else { return }
+    typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: text.count))
+  }
 }
