@@ -9,7 +9,7 @@ program that adds photos.  Nothing here is mail, so the server defines its
 own data model: a capability, `https://semiotic.systems/jmap/jiggle`, with
 two object types under it.
 
-- [The JMAP types](types.md): Photo and Album, with the properties of
+- [The protocol](protocol.md): Photo and Album, with the properties of
   each, where their methods differ from the standard ones of
   [RFC 8620](https://www.rfc-editor.org/rfc/rfc8620), and `Photo/import`,
   which makes a photo of an uploaded file.

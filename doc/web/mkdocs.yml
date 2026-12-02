@@ -38,4 +38,4 @@ theme:
 
 nav:
   - Home: index.md
-  - The JMAP types: types.md
+  - Protocol: protocol.md
