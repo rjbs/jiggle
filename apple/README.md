@@ -39,7 +39,8 @@ beside Settings, sends photos from the photo library to the server, as
 `jiggle ingest` does, and then can delete from the iPhone those the server
 has imported.  A photo in the stack
 opens full screen; a swipe, or an arrow key, moves through the stack, and
-the close button or Escape goes back to it.  Each server's library
+the close button or Escape goes back to it.  On iOS, a pinch or a double
+tap zooms into a photo, and a drag then pans it.  Each server's library
 is kept in its own directory under Application Support, so changing the
 server keeps the old copy.
 
@@ -61,7 +62,7 @@ scratch server serves, so point them at that:
 ## UI tests
 
 `UITests/` drives the iOS app in the simulator against a server: it opens
-a photo from the stack, swipes through, and closes it again, opens an album,
+a photo from the stack, swipes through, zooms in, and closes it again, opens an album,
 searches, and sends a photo, saving screenshots along the way.  Sending
 imports a photo into the scratch library, and the test destroys it
 afterward, so the library is as it was.
