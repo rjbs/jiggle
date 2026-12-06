@@ -74,6 +74,42 @@ final class JiggleUITests: XCTestCase {
     screenshot("closed")
   }
 
+  /// A pinch zooms into the photo, and a swipe then pans it instead of
+  /// moving on; a double tap zooms back out, and in again.
+  func testZoom() throws {
+    let first = photoId(tiles.element(boundBy: 0))
+    let second = photoId(tiles.element(boundBy: 1))
+    tiles.element(boundBy: 0).tap()
+    checkShowing(first, "the tapped photo")
+    let photo = app.descendants(matching: .any)["viewer.photo.\(first)"]
+    checkZoom(photo, "fit", "on opening")
+
+    photo.pinch(withScale: 3, velocity: 1)
+    checkZoom(photo, "zoomed", "after a pinch")
+    screenshot("pinched")
+
+    app.swipeLeft()
+    checkShowing(first, "after a swipe while zoomed")
+    screenshot("panned")
+
+    photo.doubleTap()
+    checkZoom(photo, "fit", "after a double tap while zoomed")
+    photo.doubleTap()
+    checkZoom(photo, "zoomed", "after a double tap while fit")
+    screenshot("double-tapped")
+    photo.doubleTap()
+    checkZoom(photo, "fit", "after another double tap")
+
+    app.swipeLeft()
+    checkShowing(second, "after a swipe once fit again")
+  }
+
+  /// Waits for a photo in the viewer to be zoomed, or fit.
+  func checkZoom(_ photo: XCUIElement, _ zoom: String, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+    let found = expectation(for: NSPredicate(format: "value == %@", zoom), evaluatedWith: photo)
+    XCTAssertEqual(XCTWaiter.wait(for: [found], timeout: 5), .completed, "\(what): \(photo.value ?? "nothing"), not \(zoom)", file: file, line: line)
+  }
+
   var albums: XCUIElementQuery {
     app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'album.'"))
   }
