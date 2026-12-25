@@ -80,8 +80,12 @@ func (s *Server) Put(ctx context.Context, up *blob.Upload) (*blob.Uploaded, erro
 		return &blob.Uploaded{BlobID: id, Type: contentType, Size: got.Size}
 	}
 
+	// A blob that's here already, and that nothing uses, may be about to
+	// expire.  Being sent again counts as being used, so that it's still
+	// here to be imported.  -- claude, 2026-12-25
 	var ext string
-	err = s.store.DB.QueryRowContext(ctx, `SELECT ext FROM blob WHERE id = ?`, id).Scan(&ext)
+	err = s.store.DB.QueryRowContext(ctx,
+		`UPDATE blob SET last_used = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? RETURNING ext`, id).Scan(&ext)
 	if err == nil {
 		return uploaded(ext), nil
 	}
