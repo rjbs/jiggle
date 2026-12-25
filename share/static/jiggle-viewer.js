@@ -13,6 +13,8 @@
 // by an IntersectionObserver.  Only slides near the current one have their
 // images loaded.  The viewer pushes one history entry, so the back gesture
 // closes it, and replaces the URL with each photo's page as it's shown.
+// Closing it leaves the album's page scrolled to the photo last shown, or a
+// photo's page replaced by that photo's.
 // -- claude, 2026-10-21
 (function () {
   'use strict';
@@ -229,6 +231,15 @@
     var photo = v.photos[v.index];
     var tile = photo && document.querySelector('.grid a[href="' + photo.url + '"]');
     if (tile) tile.scrollIntoView({ block: 'center' });
+
+    // Closing on a photo's page lands on the page of the photo that was
+    // showing.  By now, history is back at the page the viewer was opened
+    // on, so that's replaced: going back again leaves the photos, rather
+    // than revisiting the one the viewer started on.
+    // -- claude, 2026-12-25
+    if (photo && document.querySelector('.photo') && photo.url !== location.pathname) {
+      location.replace(photo.url);
+    }
   }
 
   // Closing goes back through history when the viewer's entry is current,
