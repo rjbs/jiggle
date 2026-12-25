@@ -37,12 +37,20 @@ albums, and search are tabs on an iPhone and a sidebar on the Mac, and
 Edit → Find (⌘F) goes to search.  On iOS, Send Photos, the arrow
 beside Settings, sends photos from the photo library to the server, as
 `jiggle ingest` does, and then can delete from the iPhone those the server
-has imported.  A photo in the stack
-opens full screen; a swipe, or an arrow key, moves through the stack, and
-the close button or Escape goes back to it.  On iOS, a pinch or a double
-tap zooms into a photo, and a drag then pans it.  Each server's library
-is kept in its own directory under Application Support, so changing the
-server keeps the old copy.
+has imported.  Each server's library is kept in its own directory under
+Application Support, so changing the server keeps the old copy.
+
+A photo in the stack opens full screen; a swipe, or an arrow key, moves
+through the stack, and the back button or Escape goes back to it.  A tap
+or a click hides the controls, or shows them: the title and date, Share,
+which gives another app a JPEG with no metadata, and Details, which brings
+up what's known about the photo.  On iOS, the rest works as it does in the
+Photos app:
+
+- a drag down takes the photo along with the finger, and letting go puts it
+  back in its place in the grid
+- a drag up brings up the details, and a drag down puts them away
+- a pinch or a double tap zooms into a photo, and a drag then pans it
 
 The app can be pointed at a server with a launch argument, `-serverURL`,
 which lands in the same `UserDefaults` key the settings write.
@@ -62,8 +70,9 @@ scratch server serves, so point them at that:
 ## UI tests
 
 `UITests/` drives the iOS app in the simulator against a server: it opens
-a photo from the stack, swipes through, zooms in, and closes it again, opens an album,
-searches, and sends a photo, saving screenshots along the way.  Sending
+a photo from the stack, swipes through, zooms in, brings up its details,
+and drags it away again, opens an album, searches, and sends a photo,
+saving screenshots along the way.  Sending
 imports a photo into the scratch library, and the test destroys it
 afterward, so the library is as it was.
 
