@@ -183,8 +183,8 @@ extension JiggleUITests {
   /// is deleted from the simulator.  The photo the server made is destroyed
   /// afterward, so the scratch library is as it was.
   ///
-  /// The system's photo picker runs in another process, whose contents
-  /// this can't see, so the photo and the picker's checkmark are tapped by
+  /// The system's photo picker runs in another process, whose photos this
+  /// can't see, so the photo and the picker's checkmark are tapped by
   /// where they are on the "Jiggle iPhone" simulator's screen.
   func testUpload() async throws {
     let before = try await photoIds()
@@ -192,7 +192,9 @@ extension JiggleUITests {
     app.buttons["upload.open"].tap()
     XCTAssertTrue(app.buttons["upload.choose"].waitForExistence(timeout: 5), "the uploader didn't open")
     app.buttons["upload.choose"].tap()
-    sleep(3)
+    // The picker can take a while to load, the first time.
+    XCTAssertTrue(app.staticTexts["Select Items"].waitForExistence(timeout: 30), "the picker never loaded")
+    sleep(1)
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.42)).tap()
     sleep(1)
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.12)).tap()
