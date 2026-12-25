@@ -28,6 +28,11 @@ only way back from a mistake, to the time of the last one.  Run it from
 cron, as often as that should be, and keep enough of them to notice a
 mistake in time.
 
+An original that nothing uses is removed after 30 days, if `jiggle expire
+--really` is run; see [library.md](library.md).  So a backup of the database
+more than 30 days old may have photos whose originals are only in the backup
+of the originals, if that keeps files that are gone from the library.
+
 To restore, stop the server (`systemctl stop jiggle`), put the backup where the database was, and
 remove the old database's `-wal` and `-shm` files if they are there.
 

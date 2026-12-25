@@ -14,6 +14,7 @@ It is one program, `jiggle`, written in Go, with these parts:
 - **`sync`** publishes the built site, to a Bunny storage zone or to a web
   server by rsync, sending only what changed.
 - **`backup`** makes a safe copy of the database.
+- **`expire`** removes files that no photo has used for 30 days.
 
 `jiggle COMMAND -h` lists a command's options.
 

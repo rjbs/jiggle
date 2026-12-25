@@ -26,7 +26,7 @@ moment it arrives, and `R` for a rendition.  `AB` in a path is the first
 two digits of that digest.
 
 - **Originals are never modified**, and are kept read-only.  An original
-  replaced by a better file is still kept.
+  replaced by a better file is kept until it expires.
 - **Renditions are never overwritten.**  One made again with the same
   bytes is the same blob; with different bytes, it's a new one beside the
   old.
@@ -39,7 +39,30 @@ two digits of that digest.
 - The library is owned by the user the server runs as, and whatever else
   writes to it must run as that user; see [server.md](server.md).
 
-Nothing yet removes a blob that no photo uses (#31).
+## Expiring blobs
+
+A blob falls out of use when its photo is destroyed, when an original is
+replaced, when renditions are made again, or when an upload never becomes a
+photo.  It stays in the library until `expire` removes it:
+
+    jiggle expire --db FILE --library DIR [--really]
+
+lists the blobs that nothing has used for 30 days, and how much space they
+take.  With `--really`, it removes them.
+
+- **It can't be undone**, so the 30 days are for noticing a mistake.  An
+  original is safe for 30 days from when its photo was destroyed, however
+  old the photo is.  To get the photo back, see [backup.md](backup.md).
+- **It's safe while the server is running.**  Run it as the user that owns
+  the library, as often as you like; nothing runs it for you.
+- **Sending a file again** starts its 30 days again.
+- **A blob whose file is missing** is reported and left alone, in case the
+  directory given isn't the right library.
+- **Removing a rendition frees no space** while a built site still has a
+  hardlink to it.  The next build removes that.
+
+Blobs that were already unused when the database learned to keep track, in
+December 2026, count their 30 days from then.
 
 ## What can't be made again
 
