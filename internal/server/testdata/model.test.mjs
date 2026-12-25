@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  albumWrites, batchQuery, contested, parseQuery, photoPatch, pickBatch, rebaseSet, uniqueSlug, wholeAlbum,
+  albumWrites, batchQuery, contested, parseQuery, photoPatch, photoWrites, pickBatch, rebaseSet, uniqueSlug, wholeAlbum,
 } from "../../../share/editor/model.mjs";
 
 // The albums these tests know: slug => id.
@@ -116,6 +116,32 @@ patches("a private location", { location_private: true }, { "location/isPrivate"
 patches("tags, one by one", { tags: [ "pet", "dog" ] }, { "tags/dog": true, "tags/cat": null });
 patches("tags that need escaping", { tags: [ "cat", "pet", "a/b", "c~d" ] }, { "tags/a~1b": true, "tags/c~0d": true });
 patches("albums are not the photo's", { albums: [ "A1" ], title: "uno" }, { title: "uno" });
+
+function photosWritten(desc, { edits, conflicts = [] }, want) {
+  test(`photos: ${desc}`, () => {
+    const got = photoWrites({
+      photos: [ PHOTO, { ...PHOTO, id: "p2" }, { ...PHOTO, id: "p3" } ],
+      edits: new Map(Object.entries(edits)),
+      conflicts: new Map(conflicts.map(id => [ id, new Set() ])),
+      albumsOf: () => [ "A1" ],
+    });
+    assert.deepEqual(got, { update: {}, destroy: [], moves: [], ...want });
+  });
+}
+
+photosWritten("nothing", { edits: {} }, {});
+photosWritten("one edited, one destroyed, and one left alone",
+  { edits: { p1: { title: "uno" }, p2: { destroyed: true } } },
+  { update: { p1: { title: "uno" } }, destroy: [ "p2" ] });
+photosWritten("a destroyed photo's other edits ask for nothing",
+  { edits: { p1: { title: "uno", albums: [ "A1", "new:1" ], destroyed: true } } },
+  { destroy: [ "p1" ] });
+photosWritten("a change of albums",
+  { edits: { p3: { albums: [ "A2" ] } } },
+  { moves: [ { id: "p3", from: [ "A1" ], to: [ "A2" ] } ] });
+photosWritten("those in conflict are left alone",
+  { edits: { p1: { title: "uno" }, p2: { destroyed: true }, p3: { destroyed: true } }, conflicts: [ "p1", "p2" ] },
+  { destroy: [ "p3" ] });
 
 const ALBUMS = new Map([
   [ "A1", { id: "A1", slug: "trip", title: "Trip", description: "", coverPhotoId: "p1", photoIds: [ "p1", "p2", "p3" ] } ],
