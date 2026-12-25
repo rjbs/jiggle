@@ -172,7 +172,7 @@ made from a file, by `Photo/import`; a create is rejected with a
 
 Destroying a photo takes it out of every album it's in; an album whose
 cover it was gets its first remaining photo as its cover, or none.  The
-original is kept, and can still be downloaded.
+original can still be downloaded until it expires; see [Blobs](#blobs).
 
 **Setting `importJob`** on a photo starts an import: `{ "blobId": … }`,
 with `name` and `modified` if they're known, and no `error`.  The blob may
@@ -193,7 +193,7 @@ do; a photo with neither is destroyed instead.
 **Changing `rotate`** starts an import of the photo's own original, since
 every rendition has to be made again.  The response to the `/set` says so.
 
-A replaced original is kept, and can still be downloaded.
+A replaced original can still be downloaded until it expires.
 
 ### Photo/import
 
@@ -389,3 +389,7 @@ An upload is an `O` blob from the moment it arrives, whether or not it
 becomes a photo.  The same file uploaded twice is one blob.  Any file can
 be uploaded; one that isn't a photo or a video is refused when it's
 imported.
+
+A blob that no photo uses, including an upload that was never imported, is
+kept for at least 30 days after it was last used or uploaded.  After that it
+may be removed at any time.

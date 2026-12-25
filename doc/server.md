@@ -92,9 +92,9 @@ from `/etc/jiggle/bunny.env`, which should be readable only by root:
     BUNNY_API_KEY=...
 
 **The `jiggle` user owns the whole library**, and everything that writes
-to it must run as that user: the server, and `build`, `sync`, `backup`, and
-`sqlite3` when changing a setting, if they're run by hand.  Anyone can read
-the library, but:
+to it must run as that user: the server, and `build`, `sync`, `backup`,
+`expire`, and `sqlite3` when changing a setting, if they're run by hand.
+Anyone can read the library, but:
 
 - `build` hardlinks renditions into the site, and where
   `fs.protected_hardlinks` is set (as it is by default on Debian), only a

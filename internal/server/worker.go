@@ -385,8 +385,11 @@ func (s *Server) makeRendition(ctx context.Context, j job, r derive.Recipe, src 
 			return false, err
 		}
 		_, err = tx.ExecContext(ctx, `
-			INSERT OR REPLACE INTO import_rendition (photo_id, name, blob_id, original, version, rotate, width, height)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			INSERT INTO import_rendition (photo_id, name, blob_id, original, version, rotate, width, height)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (photo_id, name) DO UPDATE SET
+			  blob_id = excluded.blob_id, original = excluded.original, version = excluded.version,
+			  rotate = excluded.rotate, width = excluded.width, height = excluded.height`,
 			j.photo, r.Name, id, j.blobID, r.VersionFor(j.typ), j.rotate, width, height)
 		return false, err
 	})

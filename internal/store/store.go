@@ -200,6 +200,47 @@ CREATE TABLE flickr_record (
   body BLOB NOT NULL
 ) STRICT;
 `,
+	`
+-- When something last let go of a blob: when a row that referred to it was
+-- deleted, or changed to refer to another, or else when the blob was made.
+-- It says nothing of whether the blob is in use now, only of how long it
+-- has been out of use if it isn't.  The triggers see to it, so that no
+-- code that writes to the tables has to remember to.  It is a time in UTC,
+-- always written the same way, so that times compare as text.
+--
+-- A row replaced by INSERT OR REPLACE runs no DELETE trigger, so nothing
+-- that refers to a blob may be written that way.
+--
+-- When the blobs already here were let go of isn't known, so it's taken
+-- to be now.
+ALTER TABLE blob ADD COLUMN last_used TEXT;
+UPDATE blob SET last_used = strftime('%Y-%m-%dT%H:%M:%SZ', 'now');
+
+CREATE TRIGGER blob_made AFTER INSERT ON blob WHEN NEW.last_used IS NULL BEGIN
+  UPDATE blob SET last_used = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER photo_deleted_lets_go AFTER DELETE ON photo BEGIN
+  UPDATE blob SET last_used = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id IN (OLD.blob_id, OLD.import_blob_id);
+END;
+CREATE TRIGGER photo_updated_lets_go AFTER UPDATE OF blob_id, import_blob_id ON photo BEGIN
+  UPDATE blob SET last_used = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id IN (OLD.blob_id, OLD.import_blob_id);
+END;
+
+CREATE TRIGGER photo_rendition_deleted_lets_go AFTER DELETE ON photo_rendition BEGIN
+  UPDATE blob SET last_used = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id IN (OLD.blob_id, OLD.original);
+END;
+CREATE TRIGGER photo_rendition_updated_lets_go AFTER UPDATE OF blob_id, original ON photo_rendition BEGIN
+  UPDATE blob SET last_used = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id IN (OLD.blob_id, OLD.original);
+END;
+
+CREATE TRIGGER import_rendition_deleted_lets_go AFTER DELETE ON import_rendition BEGIN
+  UPDATE blob SET last_used = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id IN (OLD.blob_id, OLD.original);
+END;
+CREATE TRIGGER import_rendition_updated_lets_go AFTER UPDATE OF blob_id, original ON import_rendition BEGIN
+  UPDATE blob SET last_used = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id IN (OLD.blob_id, OLD.original);
+END;
+`,
 }
 
 // Kit is Gizmo's state kit as jiggle uses it.  A new photo's id is twelve

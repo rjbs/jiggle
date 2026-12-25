@@ -383,7 +383,7 @@ func writeTags(ctx context.Context, tx *txn, id string, old, now map[string]bool
 
 // destroyPhoto removes a photo, and takes it out of every album it is in.
 // An album whose cover it was gets its first remaining photo as its cover,
-// or none.  The photo's original is not removed, and is still a blob.
+// or none.  The photo's original is still a blob, until it expires.
 func destroyPhoto(ctx context.Context, tx *txn, id string) error {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT album_id FROM album_photo WHERE photo_id = ?1

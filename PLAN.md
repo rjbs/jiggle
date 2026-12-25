@@ -329,7 +329,7 @@ needed), with details and editing controls in a left sidebar.
   edit like the others: nothing happens until changes are written, and it can
   be reverted until then.  Since it can't be undone after that, writing asks
   first.  A photo marked here and then changed elsewhere is a conflict.
-  Destroying a photo keeps its original as a blob, so it frees no space, and
+  Destroying a photo keeps its original as a blob until it expires, and
   importing the same file again makes a new photo of it.  A photo that
   shouldn't come back is better made private.
 * Leaving the page with unsaved edits asks first.
@@ -435,13 +435,26 @@ the Perl program and since deleted with it.  What it left in the database:
 * Flickr's own records, byte for byte, in the `flickr_record` table, which
   hold what the importer had no use for, like comments.  Nothing reads them.
 
+## Expiring blobs
+
+`jiggle expire` removes blobs that nothing uses, originals included, once
+they've been out of use for 30 days (#31).
+
+* **The 30 days are from when the blob was last used,** not from when its
+  file was made.  Counting from the file's age, a photo from years ago would
+  lose its original as soon as it was destroyed, and the 30 days are there
+  so that such a mistake can be noticed.
+* **Triggers in the database keep the time,** so nothing that changes a
+  photo has to remember to.
+* **It's a command, and not part of the JMAP interface.**  It only says what
+  it would do unless it's given `--really`.
+
 ## Not built
 
 * `fsck`: photos without an original, originals without a photo, SHA-256
   mismatches (bit rot or a bad copy), photos with no date
 * history and undo (#23), and export (#29)
-* removing blobs that nothing uses (#31), and uploads that can be resumed
-  (#32)
+* uploads that can be resumed (#32)
 * the blog plugin, `{% photo <id> %}`.
   The blog builds in GitHub Actions, so the plugin will likely read a
   manifest from the published site.
