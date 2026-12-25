@@ -59,3 +59,16 @@ func checkAlbumPhotos(_ album: Album, photos: [String: Photo], is expected: [Str
   checkAlbumPhotos(album("a", "A", photos: ["pub2", "prv1", "unl1", "pnd1", "gone", "pub1"]),
                    photos: photos, is: ["pub2", "unl1", "pub1"])
 }
+
+// checkAlbumsWith checks which albums a photo is said to be in, in order.
+func checkAlbumsWith(_ photo: Photo, _ albums: [Album], is expected: [String], sourceLocation: SourceLocation = #_sourceLocation) {
+  #expect(Library.albums(with: photo, in: albums).map(\.id) == expected, sourceLocation: sourceLocation)
+}
+
+@Test func albumsWithPhoto() {
+  checkAlbumsWith(photo("p"), [
+    album("old", "Old", created: "2024-01-01T00:00:00Z", photos: ["q", "p"]),
+    album("without", "Without", created: "2025-01-01T00:00:00Z", photos: ["q"]),
+    album("new", "New", created: "2026-01-01T00:00:00Z", photos: ["p"]),
+  ], is: ["new", "old"])
+}
