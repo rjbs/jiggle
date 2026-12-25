@@ -13,8 +13,13 @@ struct ZoomableImage: UIViewRepresentable {
   /// Whether this is the photo showing.  One that isn't is put back to
   /// fit, so it's never still zoomed when it's come back to.
   let isCurrent: Bool
+  /// Whether the photo can be zoomed just now.  When it can't, it's put
+  /// back to fit.
+  var canZoom = true
   /// Told whether the photo is zoomed in, whenever that changes.
   var zoomChanged: (Bool) -> Void = { _ in }
+  /// Called for a single tap, once it's sure not to be a double one.
+  var tapped: () -> Void = {}
 
   func makeUIView(context: Context) -> ZoomView {
     ZoomView()
@@ -22,8 +27,10 @@ struct ZoomableImage: UIViewRepresentable {
 
   func updateUIView(_ view: ZoomView, context: Context) {
     view.zoomChanged = zoomChanged
+    view.tapped = tapped
     view.show(image)
-    if !isCurrent { view.unzoom(animated: false) }
+    view.canZoom = canZoom
+    if !isCurrent || !canZoom { view.unzoom(animated: isCurrent) }
   }
 }
 
@@ -34,7 +41,16 @@ final class ZoomView: UIScrollView, UIScrollViewDelegate {
   private var fittedTo: CGSize = .zero
   private var aspect: CGFloat?
   private var zoomed = false
+  private let doubleTap = UITapGestureRecognizer()
   var zoomChanged: (Bool) -> Void = { _ in }
+  var tapped: () -> Void = {}
+  var canZoom = true {
+    didSet {
+      guard canZoom != oldValue else { return }
+      pinchGestureRecognizer?.isEnabled = canZoom
+      doubleTap.isEnabled = canZoom
+    }
+  }
 
   /// How far a double tap zooms in.
   static let doubleTapScale: CGFloat = 2.5
@@ -52,9 +68,13 @@ final class ZoomView: UIScrollView, UIScrollViewDelegate {
     maximumZoomScale = 4
     addSubview(imageView)
 
-    let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
+    doubleTap.addTarget(self, action: #selector(doubleTapped))
     doubleTap.numberOfTapsRequired = 2
     addGestureRecognizer(doubleTap)
+
+    let singleTap = UITapGestureRecognizer(target: self, action: #selector(singleTapped))
+    singleTap.require(toFail: doubleTap)
+    addGestureRecognizer(singleTap)
   }
 
   @available(*, unavailable)
@@ -104,6 +124,10 @@ final class ZoomView: UIScrollView, UIScrollViewDelegate {
     let x = max(0, (bounds.width - size.width) / 2)
     let y = max(0, (bounds.height - size.height) / 2)
     contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+  }
+
+  @objc private func singleTapped(_ tap: UITapGestureRecognizer) {
+    tapped()
   }
 
   @objc private func doubleTapped(_ tap: UITapGestureRecognizer) {

@@ -14,6 +14,11 @@ struct PhotoGrid<Header: View>: View {
   /// The photo the viewer shows, by id, while it's open.
   @State private var current: String?
   @State private var viewing = false
+  /// Whether the viewer has the photo, so its tile is to be empty.  That's
+  /// from when the viewer is on the screen, not when it's asked for, or the
+  /// tile would blink.
+  @State private var lifted = false
+  @State private var tiles = Tiles()
 
   static var gap: Double { 2 }
 
@@ -27,7 +32,7 @@ struct PhotoGrid<Header: View>: View {
   var body: some View {
     let stack = photos
     let layout = JustifiedLayout(
-      aspectRatios: stack.map(Self.aspectRatio),
+      aspectRatios: stack.map(\.aspectRatio),
       width: width,
       targetHeight: Self.targetHeight(for: width),
       gap: Self.gap
@@ -41,13 +46,14 @@ struct PhotoGrid<Header: View>: View {
               ForEach(stack[row.range]) { photo in
                 Button {
                   current = photo.id
-                  viewing = true
+                  setViewing(true)
                 } label: {
-                  Tile(library: library, photo: photo)
+                  Tile(library: library, photo: photo, tiles: tiles)
+                    .opacity(lifted && photo.id == current ? 0 : 1)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("tile.\(photo.id)")
-                .frame(width: row.height * Self.aspectRatio(photo), height: row.height)
+                .frame(width: row.height * photo.aspectRatio, height: row.height)
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -55,32 +61,50 @@ struct PhotoGrid<Header: View>: View {
         }
       }
       .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
-      .onChange(of: viewing) { _, isViewing in
-        // Closing the viewer leaves the grid showing the photo it ended
-        // on, which may be far from the one that was tapped.
-        guard !isViewing, let id = current,
+      .onChange(of: current) { _, id in
+        // As the viewer moves, the grid behind it keeps the photo's row in
+        // sight, for the photo to go back to.  It scrolls no more than that
+        // takes, so closing the viewer where it was opened leaves the grid
+        // as it was.
+        guard viewing, let id,
               let i = stack.firstIndex(where: { $0.id == id }),
               let row = layout.rows.first(where: { $0.range.contains(i) }) else { return }
-        proxy.scrollTo(row.range.lowerBound, anchor: .center)
+        proxy.scrollTo(row.range.lowerBound)
       }
     }
     #if os(iOS)
     .fullScreenCover(isPresented: $viewing) {
-      Viewer(library: library, photos: stack, current: $current) { viewing = false }
+      Viewer(library: library, photos: stack, current: $current, tiles: tiles) { setViewing(false) }
+        .onAppear { lifted = true }
+        // The viewer has its own, which lets the grid show through.
+        .presentationBackground(.clear)
     }
     #else
     .overlay {
       if viewing {
-        Viewer(library: library, photos: stack, current: $current) { viewing = false }
+        Viewer(library: library, photos: stack, current: $current) { setViewing(false) }
       }
     }
     #endif
   }
 
-  /// A photo's shape, from the rendition the grid draws, which is turned
+  /// Opens or closes the viewer, which does its own animation, so the
+  /// system's is turned off.
+  private func setViewing(_ open: Bool) {
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction) {
+      viewing = open
+      if !open { lifted = false }
+    }
+  }
+}
+
+extension Photo {
+  /// The photo's shape, from the rendition the grid draws, which is turned
   /// upright already.  A photo without one is drawn square.
-  static func aspectRatio(_ photo: Photo) -> Double {
-    guard let r = photo.renditions[Thumbnails.rendition], r.height > 0 else { return 1 }
+  var aspectRatio: Double {
+    guard let r = renditions[Thumbnails.rendition], r.height > 0 else { return 1 }
     return Double(r.width) / Double(r.height)
   }
 }
@@ -90,6 +114,8 @@ struct PhotoGrid<Header: View>: View {
 private struct Tile: View {
   let library: Library
   let photo: Photo
+  /// Told where the tile is, and what's in it.
+  let tiles: Tiles
   @State private var image: CGImage?
   @Environment(\.displayScale) private var scale
 
@@ -120,8 +146,13 @@ private struct Tile: View {
         } else {
           image = await library.images.image(rendition, maxPixels: maxPixels)
         }
+        tiles.images[photo.id] = image
       }
     }
+    #if os(iOS)
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { tiles.frames[photo.id] = $0 }
+    .onDisappear { tiles.forget(photo.id) }
+    #endif
     .accessibilityElement()
     .accessibilityLabel(photo.title.isEmpty ? (photo.kind == .video ? "Video" : "Photo") : photo.title)
   }

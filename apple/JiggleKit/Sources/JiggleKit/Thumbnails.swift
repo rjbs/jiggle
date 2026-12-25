@@ -14,7 +14,7 @@ import Observation
 @MainActor @Observable
 public final class Thumbnails {
   /// The rendition the grid draws.
-  public static let rendition = "h480.webp"
+  public nonisolated static let rendition = "h480.webp"
 
   /// How many of the wanted images are here, and how many are wanted.
   public private(set) var present = 0

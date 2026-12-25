@@ -28,10 +28,14 @@ public struct Photo: Identifiable, Hashable, Sendable {
   /// The time on the clock when it was taken, as the server has it, with
   /// a UTC offset only if one is known.  Nil if nothing says.
   public var taken: String?
+  /// Where it was taken, if that's known.
+  public var location: Location?
   /// When it was added to the library.
   public var added: Date?
   /// The original.  Nil for a photo whose first import isn't done.
   public var blobId: String?
+  /// Facts about the original.
+  public var original: Original?
   /// Why the photo's last import failed, if it did.
   public var importError: String?
   /// Whether an import of the photo is under way.
@@ -70,13 +74,85 @@ public struct Photo: Identifiable, Hashable, Sendable {
     self.tags = (v["tags"]?.objectValue ?? [:]).filter { $0.value.boolValue == true }.keys.sorted()
     self.visibility = visibility
     self.taken = v["taken"]?.stringValue
+    self.location = v["location"].flatMap(Location.init)
     self.added = v["added"]?.stringValue.flatMap(parseDate)
     self.blobId = v["blobId"]?.stringValue
+    self.original = v["original"].flatMap(Original.init)
     let job = v["importJob"]?.objectValue
     self.importError = job?["error"]?.stringValue
     self.isImporting = job != nil && importError == nil
     self.renditions = (v["renditions"]?.objectValue ?? [:]).compactMapValues(Rendition.init)
     self.searchText = foldForSearch(([title, description] + tags + tags.map { $0.replacingOccurrences(of: "-", with: " ") }).joined(separator: "\n"))
+  }
+}
+
+extension Photo {
+  /// When the photo was taken, as the site writes it, like "6 January
+  /// 2008, 19:36": the time on the clock there, whatever the offset.  Nil
+  /// if nothing says.
+  public var displayDate: String? {
+    guard let taken, !taken.isEmpty else { return nil }
+    guard let m = taken.prefixMatch(of: /(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d)/),
+          let month = Int(m.2), Self.months.indices.contains(month - 1) else { return taken }
+    return "\(Int(m.3)!) \(Self.months[month - 1]) \(Int(m.1)!), \(m.4)"
+  }
+
+  /// What the photo is called, as the site has it: its title, or, having
+  /// none, when it was taken, or "Untitled".
+  public var displayTitle: String {
+    title.isEmpty ? displayDate ?? "Untitled" : title
+  }
+
+  private static let months = [
+    "January", "February", "March", "April", "May", "June", "July",
+    "August", "September", "October", "November", "December",
+  ]
+}
+
+/// Where a photo was taken.
+public struct Location: Hashable, Sendable {
+  public var latitude: Double
+  public var longitude: Double
+  /// Whether the site is to keep it to itself.
+  public var isPrivate: Bool
+
+  init?(_ v: JSONValue) {
+    guard let latitude = v["lat"]?.doubleValue,
+          let longitude = v["lon"]?.doubleValue else { return nil }
+    self.latitude = latitude
+    self.longitude = longitude
+    self.isPrivate = v["isPrivate"]?.boolValue ?? false
+  }
+}
+
+/// Facts about a photo's original, any of which may be missing.
+public struct Original: Hashable, Sendable {
+  /// The name of the file it came from.
+  public var name: String?
+  /// Bytes.
+  public var size: Int?
+  /// Its size in pixels, upright.
+  public var width: Int?
+  public var height: Int?
+  /// The length of a video, in seconds.
+  public var duration: Double?
+
+  init?(_ v: JSONValue) {
+    guard v.objectValue != nil else { return nil }
+    self.name = v["name"]?.stringValue
+    self.size = v["size"]?.intValue
+    self.width = v["width"]?.intValue
+    self.height = v["height"]?.intValue
+    self.duration = v["duration"]?.doubleValue
+  }
+
+  /// The length of a video as the site writes it: "0:42", or "1:02:03".
+  public var displayDuration: String? {
+    guard let duration else { return nil }
+    let s = Int(duration + 0.5)
+    let (h, m) = (s / 3600, s % 3600 / 60)
+    let seconds = String(format: "%02d", s % 60)
+    return h > 0 ? "\(h):\(String(format: "%02d", m)):\(seconds)" : "\(m):\(seconds)"
   }
 }
 
