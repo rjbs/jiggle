@@ -112,6 +112,22 @@ struct LiveServer {
     #expect(library.search("cafe sacher").count == 1)
   }
 
+  // A photo to share is a JPEG as large as its largest rendition, named by
+  // its title.  Its original says where it was taken, and the JPEG doesn't.
+  @Test func sharing() async throws {
+    let library = try await openLibrary()
+    defer { library.stop() }
+    let photo = try #require(library.search("sachertorte").first)
+    #expect(photo.location != nil)
+    let file = try await library.shareableFile(for: photo)
+    #expect(file.lastPathComponent == "Sachertorte.jpg")
+    let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
+    #expect(CGImageSourceGetType(source) as String? == UTType.jpeg.identifier)
+    let facts = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+    #expect(facts[kCGImagePropertyPixelWidth] as? Int == photo.largestImage?.width)
+    #expect(facts[kCGImagePropertyGPSDictionary] == nil)
+  }
+
   // A file the library has already, here a photo's own original, isn't
   // imported again: the server names the photo that has it.
   @Test func importingAgain() async throws {
