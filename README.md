@@ -15,6 +15,7 @@ It is one program, `jiggle`, written in Go, with these parts:
   server by rsync, sending only what changed.
 - **`backup`** makes a safe copy of the database.
 - **`expire`** removes files that no photo has used for 30 days.
+- **`fsck`** checks the library's files against the database.
 
 `jiggle COMMAND -h` lists a command's options.
 

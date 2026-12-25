@@ -5,6 +5,7 @@
 //	jiggle serve --db FILE --library DIR [--site DIR] [--listen ADDR] [--tailnet NAME ...]
 //	jiggle backup --db FILE --to DIR [--keep N]
 //	jiggle expire --db FILE --library DIR [--really]
+//	jiggle fsck --db FILE --library DIR [--verify]
 //	jiggle sync --db FILE --site DIR [--to rsync|bunny] [--dry-run] [--purge-all]
 //	jiggle ingest [--url URL] [--no-wait] [--discard-failed] FILE-OR-DIR...
 package main
@@ -33,6 +34,8 @@ func main() {
 		err = runBackup(ctx, os.Args[2:])
 	case "expire":
 		err = runExpire(ctx, os.Args[2:])
+	case "fsck":
+		err = runFsck(ctx, os.Args[2:])
 	case "ingest":
 		err = runIngest(ctx, os.Args[2:])
 	case "serve":
@@ -47,7 +50,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: jiggle init|build|serve|backup|expire|sync|ingest [options]; jiggle COMMAND -h for options")
+	fmt.Fprintln(os.Stderr, "usage: jiggle init|build|serve|backup|expire|fsck|sync|ingest [options]; jiggle COMMAND -h for options")
 	os.Exit(2)
 }
 
