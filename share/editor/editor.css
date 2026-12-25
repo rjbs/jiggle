@@ -126,6 +126,7 @@ button.primary:not(:disabled) { background: var(--accent); border-color: var(--a
 .field .row .value { flex: 1; }
 .field .row button { padding: 2px 10px; font-size: 16px; line-height: 1.2; }
 .field .row button.text, .field .sorts button { font-size: 12px; padding: 3px 8px; }
+.field .row button.destroy { color: var(--bad); }
 .field .sorts { display: grid; grid-template-columns: auto 1fr 1fr; gap: 4px 6px; align-items: center; }
 .field .sorts span { font-size: 12px; color: var(--muted); }
 .field label.check { display: flex; align-items: center; gap: 6px; }
@@ -206,6 +207,7 @@ button.primary:not(:disabled) { background: var(--accent); border-color: var(--a
 .thumb .badge.cover { background: rgba(37, 99, 235, 0.9); }
 .thumb .badge.out { background: rgba(185, 28, 28, 0.9); }
 .thumb.dirty figcaption { color: var(--dirty); font-weight: 600; }
+.thumb.doomed img { opacity: 0.35; }
 .thumb.dirty figcaption::before { content: "● "; }
 
 #box {

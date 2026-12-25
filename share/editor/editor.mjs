@@ -17,7 +17,7 @@
 // change made elsewhere replaces what's saved, and leaves the edits alone.
 import { Client, MethodError } from "./jmap.mjs";
 import {
-  PHOTO_FIELDS, albumWrites, batchQuery, chunks, contested, parseQuery, photoPatch, pickBatch, rebaseSet, sameSet,
+  PHOTO_FIELDS, albumWrites, batchQuery, chunks, contested, parseQuery, photoWrites, pickBatch, rebaseSet, sameSet,
   wholeAlbum,
 } from "./model.mjs";
 
@@ -83,10 +83,13 @@ function setStatus(text, bad = false, ...extra) {
 // The model
 
 // How each field is read from a photo as saved.  A photo's albums aren't a
-// property of it: they're the albums whose photoIds have it.
+// property of it: they're the albums whose photoIds have it.  A photo to be
+// destroyed is one with an edit saying so, which can be reverted like any
+// other until it's written.
 const SAVED = {
   ...PHOTO_FIELDS,
   albums: p => lib.albumsOf.get(p.id) ?? [],
+  destroyed: () => false,
 };
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -291,6 +294,10 @@ function replaceSaved(record) {
   if (e) {
     if ("tags" in e) e.tags = rebaseSet(e.tags, SAVED.tags(old), SAVED.tags(record));
     const fields = contested(e, old, record, SCALAR_FIELDS, same);
+    // Any change to a photo is a reason to think again about destroying it.
+    if (e.destroyed && Object.entries(PHOTO_FIELDS).some(([ field, read ]) => !sameValue(field, read(old), read(record)))) {
+      fields.push("destroyed");
+    }
     if (fields.length) state.conflicts.set(record.id, new Set([ ...(state.conflicts.get(record.id) ?? []), ...fields ]));
   }
 
@@ -548,6 +555,7 @@ function thumbFor(p) {
   const node = el("figure", { class: "thumb", "data-id": p.id, style: `width: ${frameW + 10}px` },
     el("div", { class: "frame", style: `width: ${frameW}px` }, img),
     el("div", { class: "badges" },
+      current(p, "destroyed") ? el("span", { class: "badge out", text: "to be destroyed" }) : null,
       state.errors.has(p.id) ? el("span", { class: "badge out", text: "not written", title: state.errors.get(p.id) }) : null,
       state.conflicts.has(p.id) ? el("span", { class: "badge out", text: "changed elsewhere" }) : null,
       state.album !== null && theAlbum() && albumCurrent("cover") === p.id ? el("span", { class: "badge cover", text: "cover" }) : null,
@@ -563,6 +571,7 @@ function thumbFor(p) {
   );
   node.classList.toggle("selected", state.selected.has(p.id));
   node.classList.toggle("dirty", state.edits.has(p.id));
+  node.classList.toggle("doomed", current(p, "destroyed"));
   return node;
 }
 
@@ -980,6 +989,24 @@ function tagsField(photos) {
   });
 }
 
+const isPublished = (p) => [ "public", "unlisted" ].includes(SAVED.visibility(p));
+
+// Marks the selected photos to be destroyed when changes are written.
+function destroyField(photos) {
+  const n = photos.length;
+  const doomed = photos.filter(p => current(p, "destroyed")).length;
+  const button = el("button", {
+    type: "button", class: "text destroy", disabled: doomed === n,
+    text: n === 1 ? "Destroy this photo" : `Destroy these ${n} photos`,
+    onclick: () => { change(photos, "destroyed", () => true); renderSidebar(); },
+  });
+
+  return fieldFrame("Destroy", photos, "destroyed", el("div", { class: "row" }, button), () =>
+    !doomed   ? "Takes it out of the library when changes are written.  To keep a photo but never publish it, make it private."
+    : n === 1 ? "It will be destroyed when changes are written, and no other edits to it will be."
+              : `${doomed} of ${n} will be destroyed when changes are written, and no other edits to them will be.`);
+}
+
 // Albums are named by id, or, for one made here and not yet written, by a
 // key ("new:1") that the write turns into an id.  Typing an album's title
 // picks it; typing anything else makes a new album with that title.
@@ -1071,8 +1098,9 @@ function troubles(photos) {
   if (!refused.length && !changed.length) return null;
   return el("div", { class: "field invalid" },
     refused.map(p => el("div", { class: "note", text: `${photoName(p)} was not written: ${state.errors.get(p.id)}` })),
-    changed.flatMap(p => [ ...state.conflicts.get(p.id) ].map(field => el("div", { class: "note", text:
-      `${photos.length > 1 ? `${photoName(p)}: ` : ""}${FIELD_NAMES[field]} was changed elsewhere, to ${shown(SAVED[field](p))}, while being edited here.  Writing keeps the edit; reverting it takes the other change.` }))),
+    changed.flatMap(p => [ ...state.conflicts.get(p.id) ].map(field => el("div", { class: "note", text: field === "destroyed"
+      ? `${photoName(p)} was changed elsewhere after it was marked to be destroyed here.  Writing destroys it anyway; reverting that keeps it.`
+      : `${photos.length > 1 ? `${photoName(p)}: ` : ""}${FIELD_NAMES[field]} was changed elsewhere, to ${shown(SAVED[field](p))}, while being edited here.  Writing keeps the edit; reverting it takes the other change.` }))),
   );
 }
 
@@ -1246,6 +1274,7 @@ function renderSidebar() {
           () => located.length < photos.length ? `${located.length} of ${photos.length} have a location.` : "")
       : null,
     rotateField(photos),
+    destroyField(photos),
   ];
 
   side.replaceChildren(...[
@@ -1263,12 +1292,29 @@ function renderSidebar() {
 
 const unwritten = () => state.edits.size > 0 || albumDirty();
 
+const doomedPhotos = () => state.photos.filter(p => current(p, "destroyed"));
+
+// Asks whether the photos marked to be destroyed should be, if there are
+// any.  Every other edit can be made again, or undone, once it's written.
+function mayDestroy() {
+  const doomed = doomedPhotos();
+  if (!doomed.length) return true;
+  const published = doomed.filter(isPublished).length;
+  return confirm([
+    `Destroy ${doomed.length} photo(s)?`,
+    published ? `${published} of them may be on the site, and will leave it when it's next built and synced.` : null,
+    "This can't be undone.",
+  ].filter(Boolean).join("  "));
+}
+
 function refreshWriteButton() {
-  const n = state.edits.size;
+  const doomed = doomedPhotos().length;
+  const n = state.edits.size - doomed;
   const b = $("#write");
   b.disabled = state.frozen || !unwritten();
   $("#refresh").disabled = state.frozen || state.query === null || unwritten();
-  const what = [ n ? `${n}` : null, albumDirty() ? "album" : null ].filter(Boolean).join(" + ");
+  const what = [ n ? `${n}` : null, albumDirty() ? "album" : null, doomed ? `destroy ${doomed}` : null ]
+    .filter(Boolean).join(" + ");
   b.textContent = what ? `Write changes (${what})` : "Write changes";
 }
 
@@ -1278,34 +1324,30 @@ function freeze(on) {
   refreshWriteButton();
 }
 
-// What to ask of the server to make the edits real: the updates of a
-// Photo/set, by id, and the create and update of an Album/set.  Whatever
-// is in conflict is left out.
+// What to ask of the server to make the edits real: the update and destroy
+// of a Photo/set, and the create and update of an Album/set.  Whatever is
+// in conflict is left out.
 function writePlan() {
-  const photos = {};
-  const moves = [];
-  for (const p of state.photos) {
-    const e = state.edits.get(p.id);
-    if (!e || state.conflicts.has(p.id)) continue;
-    const patch = photoPatch(p, e);
-    if (Object.keys(patch).length) photos[p.id] = patch;
-    if ("albums" in e) moves.push({ id: p.id, from: SAVED.albums(p), to: e.albums });
-  }
+  const { update, destroy, moves } = photoWrites({
+    photos: state.photos, edits: state.edits, conflicts: state.conflicts,
+    albumsOf: (id) => lib.albumsOf.get(id) ?? [],
+  });
   const editing = state.album !== null && albumDirty() && !state.albumConflicts.size
     ? { id: state.album, edits: state.albumEdits } : null;
-  return { photos, albums: albumWrites({ albums: lib.albums, moves, newAlbums: state.newAlbums, editing }) };
+  return { photos: { update, destroy }, albums: albumWrites({ albums: lib.albums, moves, newAlbums: state.newAlbums, editing }) };
 }
 
 const refusal = (error) => error.description || error.type;
 
 // Sends one round of writes, and returns what came of it: how many photos
-// and albums were written, and which type, if any, was refused because its
-// state had moved on, and so wasn't written at all.
+// and albums were written, how many photos were destroyed, and which type,
+// if any, was refused because its state had moved on, and so wasn't written
+// at all.
 //
 // Each object is written or refused by itself.  One that's written has its
 // edits cleared, and one that's refused keeps them, with the reason.
 async function sendWrites(plan) {
-  const out = { photos: 0, albums: 0, stale: { Photo: false, Album: false } };
+  const out = { photos: 0, albums: 0, destroyed: 0, stale: { Photo: false, Album: false } };
   const calls = [];
 
   const { create, update } = plan.albums;
@@ -1313,11 +1355,14 @@ async function sendWrites(plan) {
   if (albumCalls) calls.push([ "Album/set", { ifInState: lib.states.Album, create, update } ]);
 
   // Only the first of several Photo/set calls can say what state it
-  // expects, since each changes it for the next.
-  const sets = chunks(Object.keys(plan.photos), jmap.maxObjectsInSet);
+  // expects, since each changes it for the next.  Photos are destroyed
+  // first, so that it's they that have that protection.
+  const { update: patches, destroy } = plan.photos;
+  const sets = chunks([ ...destroy, ...Object.keys(patches) ], jmap.maxObjectsInSet);
   sets.forEach((ids, i) => calls.push([ "Photo/set", {
     ...(i === 0 ? { ifInState: lib.states.Photo } : {}),
-    update: Object.fromEntries(ids.map(id => [ id, plan.photos[id] ])),
+    update: Object.fromEntries(ids.filter(id => id in patches).map(id => [ id, patches[id] ])),
+    destroy: ids.filter(id => !(id in patches)),
   } ]));
 
   const results = await jmap.request(calls, { every: false });
@@ -1360,7 +1405,13 @@ async function sendWrites(plan) {
       state.errors.delete(id);
       out.photos++;
     }
-    for (const [id, error] of Object.entries(got.notUpdated ?? {})) state.errors.set(id, refusal(error));
+    // The sync that follows takes these out of the batch.
+    for (const id of got.destroyed ?? []) {
+      state.edits.delete(id);
+      state.errors.delete(id);
+      out.destroyed++;
+    }
+    for (const [id, error] of Object.entries({ ...got.notUpdated, ...got.notDestroyed })) state.errors.set(id, refusal(error));
   });
   return out;
 }
@@ -1376,19 +1427,20 @@ async function sendWrites(plan) {
 // so writing is taken to mean that the edits should win.  Any found while
 // writing have not been seen, and are left unwritten, and shown.
 async function writeAll() {
-  const total = { photos: 0, albums: 0, refused: null, conflicts: 0 };
+  const total = { photos: 0, albums: 0, destroyed: 0, refused: null, conflicts: 0 };
   state.conflicts.clear();
   state.albumConflicts.clear();
   await sync();
 
   for (let tries = 0; tries < 4; tries++) {
     const plan = writePlan();
-    if (!Object.keys(plan.photos).length && !Object.keys(plan.albums.create).length
+    if (!Object.keys(plan.photos.update).length && !plan.photos.destroy.length && !Object.keys(plan.albums.create).length
       && !Object.keys(plan.albums.update).length) break;
 
     const sent = await sendWrites(plan);
     total.photos += sent.photos;
     total.albums += sent.albums;
+    total.destroyed += sent.destroyed;
     total.refused = sent.refused ?? total.refused;
 
     await sync();
@@ -1401,6 +1453,7 @@ async function writeAll() {
 async function write() {
   if (state.frozen || !unwritten()) return;
   if (document.activeElement) document.activeElement.blur();
+  if (!mayDestroy()) return;
 
   freeze(true);
   setStatus("writing…");
@@ -1421,10 +1474,14 @@ async function write() {
     refreshWriteButton();
   }
 
-  const wrote = [
+  const written = [
     did.photos ? `${did.photos} photo(s)` : null,
     did.albums ? `${did.albums} album(s)` : null,
   ].filter(Boolean).join(" and ");
+  const outcome = [
+    written ? `written: ${written}` : null,
+    did.destroyed ? `destroyed: ${did.destroyed} photo(s)` : null,
+  ].filter(Boolean);
   const refused = [ ...state.errors.keys() ].filter(key => !key.startsWith("album:")).length;
   const problems = [
     did.conflicts ? `${did.conflicts} of the things edited here were changed elsewhere meanwhile, and weren't written; look them over, and write again` : null,
@@ -1432,7 +1489,8 @@ async function write() {
     did.refused,
   ].filter(Boolean);
 
-  setStatus([ wrote ? `written: ${wrote}` : (problems.length ? "nothing written" : "nothing needed changing"), ...problems ].join("; "),
+  if (!outcome.length) outcome.push(problems.length ? "nothing written" : "nothing needed changing");
+  setStatus([ ...outcome, ...problems ].join("; "),
     problems.length > 0);
 }
 

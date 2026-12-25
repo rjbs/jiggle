@@ -128,6 +128,25 @@ seen.conflict_tags = await field("Tags").locator(".chip").evaluateAll(ns => ns.m
 seen.conflict_written = await write();
 seen.conflict_badges_after = await badges("cccc0003");
 
+// A photo marked to be destroyed can be put back.  Marked again, and then
+// changed elsewhere, it says so; writing asks, and then destroys it.
+const destroy = page.locator("#sidebar button.destroy");
+await thumb("bbbb0002").click();
+await destroy.click();
+seen.doomed_badges = await badges("bbbb0002");
+seen.doomed_write_button = (await page.locator("#write").textContent()).trim();
+await field("Destroy").locator(".revert").click();
+seen.reprieved_badges = await badges("bbbb0002");
+seen.reprieved_write_disabled = await page.locator("#write").isDisabled();
+await destroy.click();
+await elsewhere("bbbb0002", { title: "zwei" });
+await thumb("bbbb0002").locator(".badge", { hasText: "changed elsewhere" }).waitFor();
+seen.doomed_note = await page.locator("#sidebar .field.invalid .note").first().textContent();
+await page.keyboard.press("Control+s");
+await page.waitForSelector("#status:has-text('destroyed')");
+seen.destroyed = await status();
+seen.after_destroying = await ids();
+
 // Leaving with unwritten edits asks first.
 await thumb("aaaa0001").click();
 await field("Title").locator("input").fill("never written");

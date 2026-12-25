@@ -325,6 +325,13 @@ needed), with details and editing controls in a left sidebar.
   clockwise."
 * Albums: add the selection to an album, or to a new one.  In an album's
   own batch, photos can be moved within it, and one made its cover.
+* Photos can be marked to be destroyed, whatever their visibility.  It's an
+  edit like the others: nothing happens until changes are written, and it can
+  be reverted until then.  Since it can't be undone after that, writing asks
+  first.  A photo marked here and then changed elsewhere is a conflict.
+  Destroying a photo keeps its original as a blob, so it frees no space, and
+  importing the same file again makes a new photo of it.  A photo that
+  shouldn't come back is better made private.
 * Leaving the page with unsaved edits asks first.
 
 **Writing changes.**  A "write changes" button at the top right, not in the

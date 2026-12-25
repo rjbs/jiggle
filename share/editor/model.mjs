@@ -126,7 +126,7 @@ const pointerStep = (name) => name.replace(/~/g, "~0").replace(/\//g, "~1");
 // its location kept private.
 //
 // "albums" is edited as a field of a photo, too, but it isn't a property of
-// one: see albumWrites.
+// one: see albumWrites.  Neither is "destroyed": see photoWrites.
 export const PHOTO_FIELDS = {
   title:            p => p.title,
   description:      p => p.description,
@@ -144,7 +144,7 @@ export const PHOTO_FIELDS = {
 export function photoPatch(photo, edits) {
   const patch = {};
   for (const [field, value] of Object.entries(edits)) {
-    if (field === "albums") continue;
+    if (field === "albums" || field === "destroyed") continue;
     if (field === "tags") {
       const had = new Set(Object.keys(photo.tags));
       const has = new Set(value);
@@ -211,6 +211,31 @@ export function albumWrites({ albums, moves, newAlbums, editing }) {
     if (Object.keys(change).length) update[id] = change;
   }
   return { create, update };
+}
+
+// Works out what the editor's edits ask of the photos in its batch.
+//
+//   photos     the batch, in order, as the server last gave it
+//   edits      a Map of photo id to its edits, by field
+//   conflicts  a Map whose keys are the ids of photos to leave alone, for
+//              having been changed elsewhere
+//   albumsOf   gives the ids of the albums a photo is in, by the photo's id
+//
+// It returns { update, destroy, moves }: the arguments of a Photo/set, and
+// the moves that albumWrites takes.  The edit "destroyed" asks for the photo
+// to be destroyed, and then its other edits ask for nothing: an album that
+// would be made only for that photo isn't.
+export function photoWrites({ photos, edits, conflicts, albumsOf }) {
+  const update = {}, destroy = [], moves = [];
+  for (const p of photos) {
+    const e = edits.get(p.id);
+    if (!e || conflicts.has(p.id)) continue;
+    if (e.destroyed) { destroy.push(p.id); continue; }
+    const patch = photoPatch(p, e);
+    if (Object.keys(patch).length) update[p.id] = patch;
+    if ("albums" in e) moves.push({ id: p.id, from: albumsOf(p.id), to: e.albums });
+  }
+  return { update, destroy, moves };
 }
 
 // Carries an edit to a set over a change made to the set elsewhere.  edit
