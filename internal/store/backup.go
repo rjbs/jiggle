@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -65,15 +66,19 @@ func Backup(ctx context.Context, path, dir string, now time.Time) (string, error
 	return to, nil
 }
 
-// checkBackup has SQLite look a database over for corruption and for rows
-// that refer to rows there aren't.
+// checkBackup checks the database at path as CheckDatabase does.
 func checkBackup(ctx context.Context, path string) error {
 	db, err := sqlitekit.OpenReadOnly(path)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
+	return CheckDatabase(ctx, db)
+}
 
+// CheckDatabase has SQLite look a database over for corruption and for rows
+// that refer to rows there aren't.  The error is the first fault found.
+func CheckDatabase(ctx context.Context, db *sql.DB) error {
 	var result string
 	if err := db.QueryRowContext(ctx, `PRAGMA integrity_check(1)`).Scan(&result); err != nil {
 		return err

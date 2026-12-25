@@ -451,8 +451,6 @@ they've been out of use for 30 days (#31).
 
 ## Not built
 
-* `fsck`: photos without an original, originals without a photo, SHA-256
-  mismatches (bit rot or a bad copy), photos with no date
 * history and undo (#23), and export (#29)
 * uploads that can be resumed (#32)
 * the blog plugin, `{% photo <id> %}`.

@@ -64,6 +64,31 @@ take.  With `--really`, it removes them.
 Blobs that were already unused when the database learned to keep track, in
 December 2026, count their 30 days from then.
 
+## Checking a library
+
+    jiggle fsck --db FILE --library DIR [--verify]
+
+checks the files against the database.  It changes nothing, and it's safe
+while the server is running.  It reports these faults, and fails if there
+are any:
+
+| Fault | |
+|---|---|
+| `database` | SQLite finds the database corrupt. |
+| `missing` | A blob has no file. |
+| `damaged` | A blob's file is the wrong size, or can't be read.  With `--verify`, also one whose bytes have changed. |
+| `no record` | A file is no blob's.  A server stopped suddenly can leave one behind, and nothing uses it. |
+
+It also lists photos that could use a look, which aren't faults: those with
+`no original`, because their first import failed, and those with `no date`.
+
+`--verify` reads every file and checks it against its digest, which finds a
+bad disk or a bad copy.  It takes as long as reading the whole library.
+
+A file with no record isn't reported until it's an hour old, because the
+server puts a file in place just before recording it.  `fsck` doesn't
+report blobs that nothing uses; `expire` lists those.
+
 ## What can't be made again
 
 The database and `originals/`.  See [backup.md](backup.md).  Renditions
