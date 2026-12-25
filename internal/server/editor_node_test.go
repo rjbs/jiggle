@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -129,7 +130,7 @@ func TestEditorInABrowser(t *testing.T) {
 	saw("album_order_edited", `["cccc0003", "aaaa0001", "bbbb0002"]`)
 	saw("album_write_button", `"Write changes (album)"`)
 	saw("album_written", `"written: 1 album(s)"`)
-	albumHas("trip", "photoIds", `["cccc0003", "aaaa0001", "bbbb0002"]`)
+	albumHas("trip", "photoIds", `["cccc0003", "aaaa0001"]`) // bbbb0002 is destroyed, below
 	albumHas("trip", "coverPhotoId", `"cccc0003"`)
 
 	saw("pending_query", `"pending limit:2"`)
@@ -162,7 +163,22 @@ func TestEditorInABrowser(t *testing.T) {
 	photoHas("cccc0003", "title", `"trois"`)
 	photoHas("cccc0003", "tags", `{"elsewhere": true}`)
 
-	saw("dialogs", `["You have changes that aren't written.  Discard them?"]`)
+	saw("doomed_badges", `["to be destroyed"]`)
+	saw("doomed_write_button", `"Write changes (destroy 1)"`)
+	saw("reprieved_badges", `[]`)
+	saw("reprieved_write_disabled", `true`)
+	saw("doomed_note",
+		`"zwei was changed elsewhere after it was marked to be destroyed here.  Writing destroys it anyway; reverting that keeps it."`)
+	saw("destroyed", `"destroyed: 1 photo(s)"`)
+	saw("after_destroying", `["cccc0003", "aaaa0001"]`)
+	if slices.Contains(f.query("Photo", `{}`), "bbbb0002") {
+		t.Error("bbbb0002 is still on the server")
+	}
+
+	saw("dialogs", `[
+		"Destroy 1 photo(s)?  1 of them may be on the site, and will leave it when it's next built and synced.  This can't be undone.",
+		"You have changes that aren't written.  Discard them?"
+	]`)
 	saw("albums_after_new", `["Berlin, 2026", "Hidden", "Trip"]`)
 	photoHas("aaaa0001", "title", `"one"`)
 
