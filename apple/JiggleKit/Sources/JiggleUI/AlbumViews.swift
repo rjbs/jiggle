@@ -7,6 +7,12 @@ struct AlbumLink: Hashable {
   var id: String
 }
 
+extension EnvironmentValues {
+  /// Goes to an album from wherever this is, for what can't be a
+  /// `NavigationLink` because it's shown over the navigation, not in it.
+  @Entry var showAlbum: @MainActor (AlbumLink) -> Void = { _ in }
+}
+
 /// The albums the site lists, in its order, as its album page shows them: a
 /// grid of square covers, each with its title and how many photos it has.
 struct AlbumList: View {

@@ -29,6 +29,7 @@ struct Viewer: View {
 
   @State private var motion = ViewerMotion()
   @FocusState private var focused: Bool
+  @Environment(\.showAlbum) private var showAlbum
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -47,9 +48,11 @@ struct Viewer: View {
         pager(layout)
           .ignoresSafeArea()
         if let photo = index.map({ photos[$0] }) {
-          DetailsDrawer(library: library, photo: photo, motion: motion, layout: layout)
+          DetailsDrawer(library: library, photo: photo, motion: motion, layout: layout) { album in
+            leave { showAlbum(album) }
+          }
             .ignoresSafeArea()
-          ViewerControls(library: library, photo: photo, thumbnail: tiles?.images[photo.id], motion: motion, close: leave)
+          ViewerControls(library: library, photo: photo, thumbnail: tiles?.images[photo.id], motion: motion) { leave() }
         }
       }
       #if os(iOS)
@@ -109,14 +112,16 @@ struct Viewer: View {
     }
   }
 
-  /// Puts the photo back in the grid, from wherever it is, and closes.
-  private func leave() {
+  /// Puts the photo back in the grid, from wherever it is, and closes, and
+  /// then does whatever comes next, if anything.
+  private func leave(then next: @escaping () -> Void = {}) {
     guard !motion.landed else { return }
     withAnimation(ViewerMotion.landing) {
       motion.landed = true
       motion.reveal = 0
     } completion: {
       close()
+      next()
     }
   }
 
@@ -182,10 +187,11 @@ private struct DetailsDrawer: View {
   let photo: Photo
   let motion: ViewerMotion
   let layout: ViewerLayout
+  let showAlbum: (AlbumLink) -> Void
 
   var body: some View {
     ScrollView {
-      PhotoDetails(library: library, photo: photo, showsMap: motion.reveal > 0)
+      PhotoDetails(library: library, photo: photo, showsMap: motion.reveal > 0, showAlbum: showAlbum)
     }
     .id(photo.id)
     // Room for the controls, which are over the details.

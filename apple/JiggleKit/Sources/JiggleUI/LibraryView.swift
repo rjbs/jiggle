@@ -74,9 +74,10 @@ struct LibrarySection<Content: View>: View {
   /// Shows the uploader, where there is one.
   let showUploads: (() -> Void)?
   @ViewBuilder var content: Content
+  @State private var path: [AlbumLink] = []
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       content
         .safeAreaInset(edge: .bottom) {
           StatusBar(library: library)
@@ -102,6 +103,10 @@ struct LibrarySection<Content: View>: View {
           }
         }
         #endif
+    }
+    .environment(\.showAlbum) { link in
+      // A photo opened from an album links to that album, too.
+      if path.last != link { path.append(link) }
     }
   }
 }

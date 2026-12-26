@@ -10,6 +10,8 @@ struct PhotoDetails: View {
   /// Whether to draw the map, which isn't worth doing while the details
   /// are out of sight.
   let showsMap: Bool
+  /// Called with an album that's been chosen from those the photo is in.
+  let showAlbum: (AlbumLink) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -31,7 +33,23 @@ struct PhotoDetails: View {
         }
         let albums = library.albums(with: photo)
         if !albums.isEmpty {
-          Label(albums.map(\.title).formatted(.list(type: .and, width: .narrow)), systemImage: "rectangle.stack")
+          Label {
+            VStack(alignment: .leading, spacing: 0) {
+              ForEach(albums) { album in
+                Button { showAlbum(AlbumLink(id: album.id)) } label: {
+                  Text(album.title)
+                    .multilineTextAlignment(.leading)
+                    .padding(.vertical, 6)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+                .accessibilityIdentifier("details.album.\(album.id)")
+              }
+            }
+          } icon: {
+            Image(systemName: "rectangle.stack")
+          }
         }
         if !photo.tags.isEmpty {
           Label(photo.tags.joined(separator: ", "), systemImage: "tag")
