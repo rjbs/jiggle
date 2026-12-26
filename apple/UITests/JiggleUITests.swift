@@ -36,9 +36,9 @@ final class JiggleUITests: XCTestCase {
     String(tile.identifier.dropFirst("tile.".count))
   }
 
-  func screenshot(_ name: String) {
+  func screenshot(_ name: String, of screen: XCUIScreen = .main) {
     // The app's own screenshot is turned and cropped in landscape.
-    let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    let shot = XCTAttachment(screenshot: screen.screenshot())
     shot.name = name
     shot.lifetime = .keepAlways
     add(shot)
@@ -292,6 +292,49 @@ final class JiggleUITests: XCTestCase {
     checkShowing(first, "the album's first photo")
     app.buttons["viewer.close"].tap()
     XCTAssertTrue(app.navigationBars["Vienna"].waitForExistence(timeout: 5), "the album didn't come back")
+  }
+
+  /// With a TV connected, it shows the viewer's photo, following a swipe,
+  /// and stops when the viewer's closed.  A real one then mirrors the
+  /// iPhone, but the simulator's goes black.  See bin/ui-test --tv.
+  @MainActor
+  func testPresenting() throws {
+    try XCTSkipIf(XCUIScreen.screens.count < 2, "no TV is connected")
+    checkTV("the stack", showsPhoto: false)
+    let first = photoId(tiles.element(boundBy: 1))
+    let second = photoId(tiles.element(boundBy: 2))
+    tiles.element(boundBy: 1).tap()
+    checkShowing(first, "the tapped photo")
+    checkTV("a photo", showsPhoto: true)
+    let before = tv().screenshot().pngRepresentation
+    app.swipeLeft()
+    checkShowing(second, "after a swipe")
+    checkTV("swiped", showsPhoto: true)
+    XCTAssertNotEqual(tv().screenshot().pngRepresentation, before, "the TV didn't follow a swipe")
+    screenshot("iPhone")
+    app.buttons["viewer.close"].tap()
+    checkTV("closed", showsPhoto: false)
+  }
+
+  func tv() -> XCUIScreen {
+    XCUIScreen.screens.first { $0 != XCUIScreen.main }!
+  }
+
+  /// Checks whether the TV has a photo on it, by whether it's black down
+  /// the middle, as the simulator's is when it's not the app's.
+  func checkTV(_ name: String, showsPhoto: Bool, file: StaticString = #filePath, line: UInt = #line) {
+    sleep(3)
+    screenshot(name, of: tv())
+    let image = tv().screenshot().image.cgImage!
+    let strip = image.cropping(to: CGRect(x: image.width / 2, y: image.height / 4, width: 4, height: image.height / 2))!
+    var pixel = [UInt8](repeating: 0, count: 4)
+    let context = CGContext(
+      data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+    )!
+    context.interpolationQuality = .medium
+    context.draw(strip, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    XCTAssertEqual(pixel[0...2].contains { $0 > 8 }, showsPhoto, "\(name): the TV has \(pixel)", file: file, line: line)
   }
 
   /// A photo's details link to its album: from the stack, that's opened

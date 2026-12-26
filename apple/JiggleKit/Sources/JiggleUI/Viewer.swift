@@ -74,7 +74,13 @@ struct Viewer: View {
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isModal)
     .accessibilityAction(.escape) { leave() }
-    .onChange(of: current, initial: true) { prefetchNeighbors() }
+    .onChange(of: current, initial: true) {
+      motion.photo = index.map { photos[$0] }
+      prefetchNeighbors()
+    }
+    #if os(iOS)
+    .presentsExternally(library: library, motion: motion)
+    #endif
   }
 
   private func pager(_ layout: ViewerLayout) -> some View {

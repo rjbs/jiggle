@@ -8,6 +8,7 @@ use v5.36;
 #   bin/ui-test                          # every UI test
 #   bin/ui-test testViewer        # just these tests
 #   bin/ui-test --server http://...      # against another server
+#   bin/ui-test --tv testPresenting      # with a TV connected
 #
 # Screenshots land in build/ui-test/screenshots, named by test and step.
 
@@ -19,6 +20,7 @@ my ($opt, $usage) = describe_options(
   '%c %o [test ...]',
   [ 'server=s',    'the server the app talks to', { default => 'http://localhost:8740' } ],
   [ 'simulator=s', 'the simulator to use, made if missing', { default => 'Jiggle iPhone' } ],
+  [ 'tv',          'connect a TV to it, which testPresenting needs' ],
   [],
   [ 'help|h', 'show this help', { shortcircuit => 1 } ],
 );
@@ -28,6 +30,7 @@ print($usage->text), exit if $opt->help;
 
 my $sim  = simulator($opt->simulator);
 add_new_photo($sim);
+connect_tv($sim, $opt->tv);
 my $out  = 'build/ui-test';
 my $bundle = "$out/result.xcresult";
 system('rm', '-rf', $out) == 0 or die "can't clear $out\n";
@@ -142,6 +145,14 @@ sub add_new_photo ($udid) {
   # with an alert a test would have to answer, and that a test answering
   # wrongly leaves denied for the next run.  So access is granted outright.
   run('xcrun', 'simctl', 'privacy', $udid, 'grant', 'photos', 'systems.semiotic.jiggle');
+}
+
+# connect_tv connects a 1080p external display to the simulator, or
+# disconnects it.  The simulator must be booted.
+sub connect_tv ($udid, $on) {
+  my @screen = ('xcrun', 'simctl', 'io', $udid, 'screenConfig', '--display=external');
+  run(@screen, 'power', $on ? 'on' : 'off');
+  run(@screen, 'geometry', '1920x1080') if $on;
 }
 
 sub run (@command) {
