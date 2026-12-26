@@ -49,7 +49,8 @@ Photos app:
 
 - a drag down takes the photo along with the finger, and letting go puts it
   back in its place in the grid
-- a drag up brings up the details, and a drag down puts them away
+- a drag up brings up the details, under the photo, which is cropped if it's
+  too tall to fit above them, and a drag down puts them away
 - a pinch or a double tap zooms into a photo, and a drag then pans it
 
 The app can be pointed at a server with a launch argument, `-serverURL`,
