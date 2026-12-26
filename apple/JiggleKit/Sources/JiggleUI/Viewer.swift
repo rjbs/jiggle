@@ -223,8 +223,9 @@ private struct ViewerControls: View {
     }
     .animation(.easeInOut(duration: 0.2), value: shown)
     #if os(iOS)
-    // The grid has a status bar, so it's back as soon as the grid is.
-    .statusBarHidden(!shown && !motion.isLeaving)
+    // The grid has a status bar, so it's back as soon as the grid is.  With
+    // the details open, it would be on top of the photo.
+    .statusBarHidden((!shown || motion.detailed) && !motion.isLeaving)
     #endif
   }
 

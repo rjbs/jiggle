@@ -42,14 +42,21 @@ public struct ViewerLayout: Equatable, Sendable {
   }
 
   /// A photo making room for its details, which are up by `reveal`, from 0
-  /// to 1.  At 1, it's whole, in the middle of what's left above them.
+  /// to 1.  It stays the size it was.  At 1, one that fits above them,
+  /// below the status bar, is in the middle there.  A taller one is cropped,
+  /// as in the Photos app: it shows its middle, with its top off the page
+  /// and its bottom behind the details.
   public func raised(aspectRatio: CGFloat, reveal: CGFloat) -> PhotoPlacement {
-    let size = fitted(aspectRatio: aspectRatio)
-    let room = page.height - detailsHeight - topInset
-    guard size.height > 0, room > 0 else { return .rest }
-    let scale = min(1, room / size.height)
-    let rise = topInset + room / 2 - page.height / 2
-    return PhotoPlacement(scale: 1 + (scale - 1) * reveal, offset: CGSize(width: 0, height: rise * reveal))
+    let height = fitted(aspectRatio: aspectRatio).height
+    let room = page.height - detailsHeight
+    guard height > 0, room > 0 else { return .rest }
+    // One that fits only if it goes under the status bar rests on the
+    // details, so that a slightly taller photo is never put much higher.
+    let top = height <= room - topInset
+      ? topInset + (room - topInset - height) / 2
+      : height <= room ? room - height : (room - height) / 2
+    let atRest = (page.height - height) / 2
+    return PhotoPlacement(scale: 1, offset: CGSize(width: 0, height: (top - atRest) * reveal))
   }
 
   /// A photo being dragged away: it follows the finger, shrinking as it

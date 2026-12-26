@@ -2,8 +2,8 @@ import CoreGraphics
 import Testing
 @testable import JiggleKit
 
-// A page of round numbers: the details take 550 of it, leaving 400 for a
-// photo under the 50 of the status bar.
+// A page of round numbers: the details take 550 of it, leaving 450 for a
+// photo, the top 50 of it under the status bar.
 let page = ViewerLayout(page: CGSize(width: 400, height: 1000), topInset: 50)
 
 // checkFrame checks where a photo of the given shape is drawn on the page
@@ -28,7 +28,11 @@ func checkFrame(_ placement: PhotoPlacement, aspectRatio: CGFloat, is expected: 
 @Test func photoRaisedForDetails() {
   checkFrame(page.raised(aspectRatio: 2, reveal: 0), aspectRatio: 2, is: CGRect(x: 0, y: 400, width: 400, height: 200))
   checkFrame(page.raised(aspectRatio: 2, reveal: 1), aspectRatio: 2, is: CGRect(x: 0, y: 150, width: 400, height: 200))
-  checkFrame(page.raised(aspectRatio: 0.5, reveal: 1), aspectRatio: 0.5, is: CGRect(x: 100, y: 50, width: 200, height: 400))
+  checkFrame(page.raised(aspectRatio: 1, reveal: 1), aspectRatio: 1, is: CGRect(x: 0, y: 50, width: 400, height: 400))
+  checkFrame(page.raised(aspectRatio: 400.0 / 430, reveal: 1), aspectRatio: 400.0 / 430, is: CGRect(x: 0, y: 20, width: 400, height: 430))
+  checkFrame(page.raised(aspectRatio: 0.5, reveal: 1), aspectRatio: 0.5, is: CGRect(x: 0, y: -175, width: 400, height: 800))
+  checkFrame(page.raised(aspectRatio: 0.5, reveal: 0.5), aspectRatio: 0.5, is: CGRect(x: 0, y: -37.5, width: 400, height: 800))
+  checkFrame(page.raised(aspectRatio: 0.25, reveal: 1), aspectRatio: 0.25, is: CGRect(x: 75, y: -275, width: 250, height: 1000))
 }
 
 @Test func photoOverItsTile() {
