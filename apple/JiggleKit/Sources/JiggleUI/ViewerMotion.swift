@@ -22,6 +22,8 @@ final class ViewerMotion {
   var detailsAtTop = true
   /// The photo that's zoomed in, by id, if one is.
   var zoomed: String?
+  /// The video being played, if one is.
+  let playback = VideoPlayback()
   /// The photo showing, for an external display to show too.
   var photo: Photo?
   /// Whether there's an external display to show it.
