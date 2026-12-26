@@ -1,4 +1,5 @@
 #if os(iOS)
+import AVFoundation
 import JiggleKit
 import SwiftUI
 import UIKit
@@ -36,6 +37,9 @@ struct Presentation: View {
             .id(shown.id)
             .transition(.opacity)
         }
+        if let player = motion.playback.player {
+          PlayerScreen(player: player)
+        }
       }
       .task(id: "\(motion.photo?.id ?? "")@\(maxPixels)") { await load(maxPixels: maxPixels) }
     }
@@ -60,6 +64,22 @@ struct Presentation: View {
   }
 }
 
+/// A video with no controls, drawn by a player that's controlled elsewhere.
+private struct PlayerScreen: UIViewRepresentable {
+  let player: AVPlayer
+
+  final class Screen: UIView {
+    override static var layerClass: AnyClass { AVPlayerLayer.self }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+  }
+
+  func makeUIView(context: Context) -> Screen { Screen() }
+
+  func updateUIView(_ screen: Screen, context: Context) {
+    if screen.playerLayer.player != player { screen.playerLayer.player = player }
+  }
+}
+
 extension View {
   /// Puts the viewer's photo on an external display, while there is one and
   /// this view is on the screen.  Otherwise the display mirrors the device,
@@ -75,6 +95,7 @@ extension View {
     // slept, the photo would go.
     .onChange(of: motion.presenting) { _, presenting in
       UIApplication.shared.isIdleTimerDisabled = presenting
+      motion.playback.presenting = presenting
     }
     .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
   }

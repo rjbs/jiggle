@@ -12,6 +12,9 @@ import SwiftUI
 ///   details below it
 /// - a pinch or a double tap zooms into a photo
 ///
+/// A video plays in place, with the system's controls, from a tap on its
+/// play mark until it ends or is left.
+///
 /// Each photo is shown first from its grid image, which is kept on the
 /// device, and then from its largest rendition once that's here, and the
 /// neighbors' are fetched ahead so a swipe needn't wait.
@@ -74,8 +77,11 @@ struct Viewer: View {
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isModal)
     .accessibilityAction(.escape) { leave() }
+    // The system's player has a button that closes the viewer itself.
+    .onDisappear { motion.playback.stop() }
     .onChange(of: current, initial: true) {
       motion.photo = index.map { photos[$0] }
+      if motion.playback.photoId != current { motion.playback.stop() }
       prefetchNeighbors()
     }
     #if os(iOS)
@@ -122,6 +128,7 @@ struct Viewer: View {
   /// then does whatever comes next, if anything.
   private func leave(then next: @escaping () -> Void = {}) {
     guard !motion.landed else { return }
+    motion.playback.stop()
     withAnimation(ViewerMotion.landing) {
       motion.landed = true
       motion.reveal = 0
@@ -228,8 +235,18 @@ private struct ViewerControls: View {
 
   private static let size: CGFloat = 44
 
+  /// Whether a video is playing with the system's controls in the same
+  /// places as these, one of which closes the viewer.
+  private var systemControls: Bool {
+    #if os(iOS)
+    motion.playback.photoId != nil
+    #else
+    false
+    #endif
+  }
+
   var body: some View {
-    let shown = !motion.isLeaving && (motion.controls || motion.detailed || voiceOver)
+    let shown = !motion.isLeaving && (motion.detailed || !systemControls && (motion.controls || voiceOver))
     ZStack {
       if shown { controls.transition(.opacity) }
     }
@@ -341,11 +358,33 @@ private struct Page: View {
         ProgressView().tint(.white)
       }
       if photo.kind == .video {
-        Image(systemName: "play.circle.fill")
-          .font(.system(size: 64))
-          .foregroundStyle(.white.opacity(0.85))
-          .shadow(radius: 4)
+        if motion.playback.photoId != photo.id {
+          Button { motion.playback.play(photo, from: library) } label: {
+            Image(systemName: "play.circle.fill")
+              .font(.system(size: 64))
+              .foregroundStyle(.white.opacity(0.85))
+              .shadow(radius: 4)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Play")
+          .accessibilityIdentifier("viewer.play")
           .opacity(motion.landed ? 0 : 1)
+          .overlay(alignment: .bottom) {
+            if motion.playback.failedId == photo.id {
+              Text("Can't play the video")
+                .font(.subheadline)
+                .fixedSize()
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.regularMaterial, in: .capsule)
+                .offset(y: 44)
+            }
+          }
+        } else if let player = motion.playback.player {
+          SystemPlayer(player: player)
+        } else {
+          ProgressView().tint(.white)
+        }
       }
     }
     .frame(width: layout.page.width, height: layout.page.height)
@@ -353,7 +392,7 @@ private struct Page: View {
     .offset(placement.offset)
     .opacity(isCurrent && motion.landed && tile == nil ? 0 : 1)
     .task(id: "\(photo.id)@\(maxPixels)") { await load(maxPixels: maxPixels) }
-    .accessibilityElement()
+    .accessibilityElement(children: photo.kind == .video ? .contain : .ignore)
     .accessibilityLabel(photo.title.isEmpty ? (photo.kind == .video ? "Video" : "Photo") : photo.title)
     // For the UI tests to find a photo and see whether it's zoomed.
     .accessibilityIdentifier("viewer.photo.\(photo.id)")

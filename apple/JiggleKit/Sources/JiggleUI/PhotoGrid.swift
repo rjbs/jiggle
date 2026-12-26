@@ -74,6 +74,8 @@ struct PhotoGrid<Header: View>: View {
     }
     #if os(iOS)
     .fullScreenCover(isPresented: $viewing) {
+      lifted = false
+    } content: {
       Viewer(library: library, photos: stack, current: $current, tiles: tiles) { setViewing(false) }
         .onAppear { lifted = true }
         // The viewer has its own, which lets the grid show through.

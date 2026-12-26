@@ -316,6 +316,60 @@ final class JiggleUITests: XCTestCase {
     checkTV("closed", showsPhoto: false)
   }
 
+  /// A video plays on a tap, on a TV too if there is one, until it's swiped
+  /// away, or it ends, or the system's own close button closes the viewer.
+  @MainActor
+  func testVideo() throws {
+    var found: XCUIElement?
+    for _ in 0..<12 where found == nil {
+      found = tiles.allElementsBoundByIndex.first { $0.isHittable && $0.label == "Video" }
+      if found == nil { app.swipeUp() }
+    }
+    let id = photoId(try XCTUnwrap(found, "no video in the stack"))
+    app.buttons["tile.\(id)"].tap()
+    checkShowing(id, "the video")
+    let play = viewed(id).buttons["viewer.play"]
+    play.tap()
+    check(play, "exists == false", "the play mark, while playing")
+    sleep(2)
+    for screen in XCUIScreen.screens { checkMoving(screen) }
+    screenshot("playing")
+
+    app.swipeUp()
+    check(app.staticTexts["details.title"], "exists == true AND hittable == true", "the details of a video playing")
+    app.swipeDown()
+    check(app.staticTexts["details.title"], "exists == false", "the details, put away")
+
+    app.swipeLeft()
+    sleep(1)
+    XCTAssertNotEqual(showing(), id, "a swipe didn't leave the video")
+    app.swipeRight()
+    checkShowing(id, "the video, swiped back to")
+    check(play, "exists == true AND hittable == true", "the play mark, swiped back to")
+
+    play.tap()
+    check(play, "exists == false", "the play mark, playing again")
+    XCTAssertTrue(play.waitForExistence(timeout: 30), "the video didn't end")
+    check(app.buttons["viewer.close"], "exists == true AND hittable == true", "the controls, once it's ended")
+
+    play.tap()
+    sleep(2)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
+    let close = app.buttons["Close"]
+    XCTAssertTrue(close.waitForExistence(timeout: 3), "the system's controls didn't appear")
+    screenshot("controls")
+    close.tap()
+    checkClosed(on: id, "after the system's close button")
+    screenshot("closed")
+  }
+
+  /// Checks that what's on a screen is changing.
+  func checkMoving(_ screen: XCUIScreen, file: StaticString = #filePath, line: UInt = #line) {
+    let before = screen.screenshot().pngRepresentation
+    sleep(1)
+    XCTAssertNotEqual(screen.screenshot().pngRepresentation, before, "nothing's moving", file: file, line: line)
+  }
+
   func tv() -> XCUIScreen {
     XCUIScreen.screens.first { $0 != XCUIScreen.main }!
   }

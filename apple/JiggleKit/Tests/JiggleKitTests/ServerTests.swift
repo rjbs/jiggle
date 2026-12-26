@@ -175,6 +175,21 @@ struct LiveServer {
     #expect(facts[kCGImagePropertyGPSDictionary] == nil)
   }
 
+  // A video can be streamed: the server gives any part of it that's asked
+  // for, and says that it's a video.
+  @Test func streaming() async throws {
+    let library = try await openLibrary()
+    defer { library.stop() }
+    let video = try #require(library.stack.compactMap(\.video).first)
+    var request = URLRequest(url: try await library.streamURL(for: video, contentType: "video/mp4"))
+    request.setValue("bytes=100-199", forHTTPHeaderField: "Range")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    let http = try #require(response as? HTTPURLResponse)
+    #expect(http.statusCode == 206)
+    #expect(http.value(forHTTPHeaderField: "Content-Type") == "video/mp4")
+    #expect(data.count == 100)
+  }
+
   // A file the library has already, here a photo's own original, isn't
   // imported again: the server names the photo that has it.
   @Test func importingAgain() async throws {

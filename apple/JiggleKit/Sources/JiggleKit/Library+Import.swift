@@ -137,7 +137,7 @@ extension Library {
     }
   }
 
-  private func currentSession() async throws -> Session {
+  func currentSession() async throws -> Session {
     if let session { return session }
     let fetched = try await transport.fetchSession()
     session = fetched
