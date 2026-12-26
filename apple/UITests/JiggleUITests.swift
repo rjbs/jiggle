@@ -37,18 +37,41 @@ final class JiggleUITests: XCTestCase {
   }
 
   func screenshot(_ name: String) {
-    let shot = XCTAttachment(screenshot: app.screenshot())
+    // The app's own screenshot is turned and cropped in landscape.
+    let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     shot.name = name
     shot.lifetime = .keepAlways
     add(shot)
   }
 
+  /// A photo in the viewer, which has the neighbors of the one showing too.
+  func viewed(_ id: String) -> XCUIElement {
+    app.descendants(matching: .any)["viewer.photo.\(id)"]
+  }
+
+  /// Waits for something to be so, and fails if it never is.
+  func check(_ element: XCUIElement, _ format: String, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+    let found = expectation(for: NSPredicate(format: format), evaluatedWith: element)
+    XCTAssertEqual(XCTWaiter.wait(for: [found], timeout: 5), .completed, "\(what): never \(format)", file: file, line: line)
+  }
+
   /// Waits for the viewer to show the photo with this id.
   func checkShowing(_ id: String, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-    let close = app.buttons["viewer.close"]
-    let showing = NSPredicate(format: "value == %@", id)
-    let found = expectation(for: showing, evaluatedWith: close)
-    XCTAssertEqual(XCTWaiter.wait(for: [found], timeout: 5), .completed, "\(what): showing \(close.value ?? "nothing"), not \(id)", file: file, line: line)
+    check(viewed(id), "exists == true AND hittable == true", "\(what), \(id)", file: file, line: line)
+  }
+
+  /// Waits for the viewer to be gone, and the tile of the photo it showed
+  /// to be there in the grid.
+  func checkClosed(on id: String, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+    check(viewed(id), "exists == false", what, file: file, line: line)
+    check(app.buttons["tile.\(id)"], "exists == true AND hittable == true", "\(what), the photo's tile", file: file, line: line)
+  }
+
+  /// Drags a finger over the screen, between points given as fractions of
+  /// its size, and lets go without a flick.
+  func drag(from start: CGVector, to end: CGVector) {
+    app.coordinate(withNormalizedOffset: start)
+      .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: end), withVelocity: 500, thenHoldForDuration: 0.3)
   }
 
   func testViewer() throws {
@@ -70,8 +93,133 @@ final class JiggleUITests: XCTestCase {
     checkShowing(first, "after a swipe back")
 
     app.buttons["viewer.close"].tap()
-    XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 5), "the stack didn't come back")
+    checkClosed(on: first, "after the back button")
     screenshot("closed")
+  }
+
+  /// A tap on the photo hides the controls, and another shows them.
+  func testControls() throws {
+    let id = photoId(tiles.element(boundBy: 0))
+    tiles.element(boundBy: 0).tap()
+    checkShowing(id, "the tapped photo")
+    let back = app.buttons["viewer.close"]
+    check(back, "hittable == true", "the controls, on opening")
+    XCTAssertTrue(app.descendants(matching: .any)["viewer.caption"].exists, "no caption")
+    XCTAssertTrue(app.buttons["viewer.share"].exists, "no share button")
+
+    viewed(id).tap()
+    check(back, "exists == false", "the controls, after a tap")
+    screenshot("bare")
+    viewed(id).tap()
+    check(back, "exists == true AND hittable == true", "the controls, after another tap")
+    screenshot("controls")
+  }
+
+  /// A drag down closes the viewer, from whichever photo it's on, unless
+  /// it's a short one; and closing it where it was opened leaves the grid
+  /// where it was.
+  func testDragAway() throws {
+    app.swipeUp()
+    let seen = tiles.allElementsBoundByIndex.filter(\.isHittable)
+    let tile = seen[seen.count / 2]
+    let id = photoId(tile)
+    let frame = tile.frame
+    tile.tap()
+    checkShowing(id, "the tapped photo")
+    sleep(1)
+
+    drag(from: CGVector(dx: 0.5, dy: 0.5), to: CGVector(dx: 0.6, dy: 0.55))
+    checkShowing(id, "after a short drag down")
+
+    drag(from: CGVector(dx: 0.5, dy: 0.4), to: CGVector(dx: 0.7, dy: 0.75))
+    checkClosed(on: id, "after a drag down")
+    XCTAssertEqual(app.buttons["tile.\(id)"].frame, frame, "the grid moved")
+    screenshot("closed")
+
+    app.buttons["tile.\(id)"].tap()
+    checkShowing(id, "opened again")
+    var last = id
+    for _ in 1...8 {
+      app.swipeLeft()
+      sleep(1)
+      last = try XCTUnwrap(showing(), "nothing showing")
+    }
+    XCTAssertNotEqual(last, id)
+    app.swipeDown()
+    checkClosed(on: last, "after swiping along and then down")
+    screenshot("closed further on")
+  }
+
+  /// On its side, an iPhone has safe areas at its left and right, which the
+  /// photo ignores and the controls don't.
+  func testLandscape() throws {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    sleep(2)
+    let id = photoId(tiles.element(boundBy: 1))
+    tiles.element(boundBy: 1).tap()
+    checkShowing(id, "the tapped photo")
+    sleep(1)
+    XCTAssertEqual(viewed(id).frame.midX, app.frame.midX, accuracy: 1, "the photo isn't in the middle")
+    check(app.buttons["viewer.details"], "exists == true AND hittable == true", "the details button")
+    screenshot("wide")
+
+    app.swipeUp()
+    check(app.staticTexts["details.title"], "exists == true AND hittable == true", "the details, after a swipe up")
+    sleep(1)
+    screenshot("wide details")
+    app.swipeDown()
+    check(app.staticTexts["details.title"], "exists == false", "the details, after a swipe down")
+
+    drag(from: CGVector(dx: 0.4, dy: 0.3), to: CGVector(dx: 0.6, dy: 0.8))
+    checkClosed(on: id, "after a drag down")
+  }
+
+  /// The id of the photo in the viewer: the one in the middle of the screen.
+  func showing() -> String? {
+    let middle = app.frame.midX
+    return app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'viewer.photo.'"))
+      .allElementsBoundByIndex.first { $0.frame.minX < middle && $0.frame.maxX > middle }
+      .map { String($0.identifier.dropFirst("viewer.photo.".count)) }
+  }
+
+  /// A drag up brings up the details, which stay for the next photo, and
+  /// scroll; a drag down puts them away, and another closes the viewer.
+  func testDetails() throws {
+    let first = photoId(tiles.element(boundBy: 0))
+    let second = photoId(tiles.element(boundBy: 1))
+    tiles.element(boundBy: 0).tap()
+    checkShowing(first, "the tapped photo")
+    sleep(1)
+
+    let title = app.staticTexts["details.title"]
+    XCTAssertFalse(title.exists, "details before they were asked for")
+    app.swipeUp()
+    check(title, "exists == true AND hittable == true", "the details, after a swipe up")
+    sleep(2)
+    screenshot("details")
+
+    drag(from: CGVector(dx: 0.8, dy: 0.25), to: CGVector(dx: 0.1, dy: 0.25))
+    checkShowing(second, "after a swipe left with details")
+    check(title, "exists == true AND hittable == true", "the next photo's details")
+    sleep(1)
+    screenshot("next")
+
+    drag(from: CGVector(dx: 0.5, dy: 0.85), to: CGVector(dx: 0.5, dy: 0.6))
+    XCTAssertTrue(viewed(second).exists, "scrolling the details closed the viewer")
+    screenshot("scrolled")
+
+    drag(from: CGVector(dx: 0.5, dy: 0.2), to: CGVector(dx: 0.5, dy: 0.6))
+    check(title, "exists == false", "the details, after a drag down")
+    checkShowing(second, "with the details put away")
+
+    app.buttons["viewer.details"].tap()
+    check(title, "exists == true", "the details, after their button")
+    viewed(second).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    check(title, "exists == false", "the details, after a tap on the photo")
+
+    app.swipeDown()
+    checkClosed(on: second, "after a swipe down")
   }
 
   /// A pinch zooms into the photo, and a swipe then pans it instead of
@@ -81,7 +229,7 @@ final class JiggleUITests: XCTestCase {
     let second = photoId(tiles.element(boundBy: 1))
     tiles.element(boundBy: 0).tap()
     checkShowing(first, "the tapped photo")
-    let photo = app.descendants(matching: .any)["viewer.photo.\(first)"]
+    let photo = viewed(first)
     checkZoom(photo, "fit", "on opening")
 
     photo.pinch(withScale: 3, velocity: 1)
@@ -97,6 +245,8 @@ final class JiggleUITests: XCTestCase {
     photo.doubleTap()
     checkZoom(photo, "zoomed", "after a double tap while fit")
     screenshot("double-tapped")
+    app.swipeDown()
+    checkShowing(first, "after a swipe down while zoomed")
     photo.doubleTap()
     checkZoom(photo, "fit", "after another double tap")
 
@@ -162,6 +312,7 @@ final class JiggleUITests: XCTestCase {
     tiles.element(boundBy: 0).tap()
     checkShowing(found, "the photo found")
     app.buttons["viewer.close"].tap()
+    checkClosed(on: found, "after the back button")
 
     field.tap()
     field.clearText()
@@ -183,8 +334,8 @@ extension JiggleUITests {
   /// is deleted from the simulator.  The photo the server made is destroyed
   /// afterward, so the scratch library is as it was.
   ///
-  /// The system's photo picker runs in another process, whose contents
-  /// this can't see, so the photo and the picker's checkmark are tapped by
+  /// The system's photo picker runs in another process, whose photos this
+  /// can't see, so the photo and the picker's checkmark are tapped by
   /// where they are on the "Jiggle iPhone" simulator's screen.
   func testUpload() async throws {
     let before = try await photoIds()
@@ -192,7 +343,9 @@ extension JiggleUITests {
     app.buttons["upload.open"].tap()
     XCTAssertTrue(app.buttons["upload.choose"].waitForExistence(timeout: 5), "the uploader didn't open")
     app.buttons["upload.choose"].tap()
-    sleep(3)
+    // The picker can take a while to load, the first time.
+    XCTAssertTrue(app.staticTexts["Select Items"].waitForExistence(timeout: 30), "the picker never loaded")
+    sleep(1)
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.42)).tap()
     sleep(1)
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.12)).tap()

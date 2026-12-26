@@ -294,18 +294,30 @@ public final class Library {
     album.photoIds.compactMap { photos[$0] }.filter(\.isPublished)
   }
 
-  /// The albums the site lists, in its order: each with a public photo,
-  /// newest first by when it was made, those with no date last, by
-  /// title.
+  /// The albums a photo is in, in the site's order, as the site's page for
+  /// the photo names them.
+  public func albums(with photo: Photo) -> [Album] {
+    Self.albums(with: photo, in: albums.values)
+  }
+
+  nonisolated static func albums(with photo: Photo, in albums: some Sequence<Album>) -> [Album] {
+    inSiteOrder(albums.filter { $0.photoIds.contains(photo.id) })
+  }
+
+  /// The albums the site lists, in its order: each with a public photo.
   nonisolated static func albumList(of albums: some Sequence<Album>, photos: [String: Photo]) -> [Album] {
-    albums
-      .filter { album in album.photoIds.contains { photos[$0]?.isPublic == true } }
-      .sorted { a, b in
-        if (a.created == nil) != (b.created == nil) { return a.created != nil }
-        if let x = a.created, let y = b.created, x != y { return x > y }
-        // As the site does: titles case-folded, compared by code point.
-        return a.title.folding(options: .caseInsensitive, locale: nil) < b.title.folding(options: .caseInsensitive, locale: nil)
-      }
+    inSiteOrder(albums.filter { album in album.photoIds.contains { photos[$0]?.isPublic == true } })
+  }
+
+  /// Albums newest first by when they were made, those with no date last,
+  /// by title.
+  nonisolated private static func inSiteOrder(_ albums: [Album]) -> [Album] {
+    albums.sorted { a, b in
+      if (a.created == nil) != (b.created == nil) { return a.created != nil }
+      if let x = a.created, let y = b.created, x != y { return x > y }
+      // As the site does: titles case-folded, compared by code point.
+      return a.title.folding(options: .caseInsensitive, locale: nil) < b.title.folding(options: .caseInsensitive, locale: nil)
+    }
   }
 
   /// The public photos among `photos`, newest first by when they were
