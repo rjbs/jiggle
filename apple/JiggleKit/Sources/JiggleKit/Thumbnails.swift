@@ -110,6 +110,11 @@ public final class Thumbnails {
     desired.contains(blobId)
   }
 
+  /// Whether this blob is here and pinned already.
+  func has(_ blobId: String) -> Bool {
+    pinned.contains(blobId)
+  }
+
   /// Notes that an image has come in for a view, which pins it too, so
   /// the queue needn't fetch it again.
   func noteFetched(_ blobId: String) {

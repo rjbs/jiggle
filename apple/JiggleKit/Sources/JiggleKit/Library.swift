@@ -24,6 +24,10 @@ public enum LibraryError: Error, LocalizedError {
 /// The index is built once from the store after the first sync, then kept
 /// current from Jinx's change stream, so a sync that changes three photos
 /// costs three decodes, not twelve thousand.
+///
+/// Building it takes a second or more for a large library, so the photos at
+/// the front of the stack are remembered from one launch to the next, and
+/// read and shown before the rest.
 @MainActor @Observable
 public final class Library {
   public enum Phase: Equatable, Sendable {
@@ -40,6 +44,13 @@ public final class Library {
   public private(set) var stack: [Photo] = []
   /// The albums the site lists, in its order; see `albumList(of:photos:)`.
   public private(set) var albumList: [Album] = []
+  /// Whether everything in the mirror is in the index.  Until it is, the
+  /// library may be `ready` with only the front of its stack, and no albums.
+  public private(set) var isIndexed = false
+  /// Called if the server turns out to have another account than the one
+  /// remembered, which the library was opened with.  The new one has been
+  /// remembered by then, so opening the library again is all it takes.
+  @ObservationIgnored public var accountChanged: (() -> Void)?
   /// The last sync failure, if the most recent sync failed.
   public private(set) var syncFailure: String?
 
@@ -55,8 +66,19 @@ public final class Library {
   @ObservationIgnored public private(set) var images: ImageCache!
   @ObservationIgnored private var ids: [LocalKey: String] = [:]
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+  @ObservationIgnored private let directory: URL
+  /// Whether the account is one remembered, not one the server just named.
+  @ObservationIgnored private let accountIsRemembered: Bool
+  /// The front of the stack as it was last saved.
+  @ObservationIgnored private var front: [LocalKey] = []
 
-  init(engine: SyncEngine<GRDBSyncStore>, blobs: BlobStore<GRDBSyncStore>, transport: JMAPClient, accountId: String, directory: URL) {
+  /// How many photos are shown before the rest are read: several screens
+  /// of them, but few enough to read in a moment.
+  nonisolated static let frontCount = 200
+
+  init(engine: SyncEngine<GRDBSyncStore>, blobs: BlobStore<GRDBSyncStore>, transport: JMAPClient, accountId: String, accountIsRemembered: Bool, directory: URL) {
+    self.directory = directory
+    self.accountIsRemembered = accountIsRemembered
     self.engine = engine
     self.blobs = blobs
     self.transport = transport
@@ -69,8 +91,9 @@ public final class Library {
   /// its renditions under `directory`.
   ///
   /// The server names the account, and the name is remembered in
-  /// `directory`, so once a library has been opened it opens again with
-  /// the server unreachable.  Only a first open needs the server.
+  /// `directory`, so once a library has been opened it opens again without
+  /// waiting for the server, which may be slow to answer or unreachable.
+  /// Only a first open needs it.
   public static func open(server: URL, directory: URL) async throws -> Library {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let config = URLSessionConfiguration.default
@@ -80,7 +103,11 @@ public final class Library {
       authenticator: NoAuthentication(),
       urlSession: URLSession(configuration: config)
     )
-    let accountId = try await account(from: transport, rememberedIn: directory.appending(path: "account"))
+    let remembered = try? String(contentsOf: accountFile(in: directory), encoding: .utf8)
+    let accountIsRemembered = remembered?.isEmpty == false
+    let accountId = if let remembered, accountIsRemembered { remembered } else {
+      try await account(from: transport, rememberedIn: directory)
+    }
     try? Data(server.absoluteString.utf8).write(to: directory.appending(path: "server"))
     let store = try GRDBSyncStore(path: directory.appending(path: "library.sqlite").path)
     let engine = try SyncEngine(
@@ -103,24 +130,33 @@ public final class Library {
       directory: directory.appending(path: "renditions"),
       cacheLimit: 1024 * 1024 * 1024
     ))
-    return Library(engine: engine, blobs: blobs, transport: transport, accountId: accountId, directory: directory)
+    return Library(engine: engine, blobs: blobs, transport: transport, accountId: accountId, accountIsRemembered: accountIsRemembered, directory: directory)
   }
 
-  private static func account(from transport: JMAPClient, rememberedIn file: URL) async throws -> String {
-    do {
-      let session = try await transport.fetchSession()
-      guard let id = session.primaryAccountId(for: jiggleCapability) else { throw LibraryError.noAccount }
-      try Data(id.utf8).write(to: file)
-      return id
-    } catch {
-      guard let saved = try? String(contentsOf: file, encoding: .utf8), !saved.isEmpty else { throw error }
-      return saved
-    }
+  private nonisolated static func accountFile(in directory: URL) -> URL { directory.appending(path: "account") }
+  /// Where the front of the stack is remembered.  It's the account's, as
+  /// the photos it names are, and the directory could outlive an account.
+  private var frontFile: URL { directory.appending(path: "front-\(accountId).json") }
+
+  /// Asks the server which account is the library's, and remembers it.
+  private static func account(from transport: JMAPClient, rememberedIn directory: URL) async throws -> String {
+    let session = try await transport.fetchSession()
+    guard let id = session.primaryAccountId(for: jiggleCapability) else { throw LibraryError.noAccount }
+    try Data(id.utf8).write(to: accountFile(in: directory))
+    return id
+  }
+
+  /// Checks the remembered account with the server, if it can be reached.
+  private func checkAccount() async {
+    guard let now = try? await Self.account(from: transport, rememberedIn: directory),
+          now != accountId, !Task.isCancelled else { return }
+    accountChanged?()
   }
 
   /// Builds the index and keeps syncing until `stop`.  With a mirror from
-  /// an earlier launch, the library is ready at once and syncs behind;
-  /// otherwise the first sync comes first, with progress in `phase`.
+  /// an earlier launch, the library is ready at once, with the front of its
+  /// stack, and reads the rest and syncs behind that; otherwise the first
+  /// sync comes first, with progress in `phase`.
   public func start() {
     let engine = engine
     tasks.append(Task { [weak self] in
@@ -133,17 +169,25 @@ public final class Library {
         try? await Task.sleep(for: .seconds(2))
       }
     })
+    if accountIsRemembered {
+      tasks.append(Task { [weak self] in await self?.checkAccount() })
+    }
     tasks.append(Task { [weak self] in
       if (try? await engine.serverState(of: "Photo")) == nil {
         await self?.firstSync()
+      } else {
+        await self?.loadFront()
       }
+      // Subscribing before reading everything misses nothing.  A change
+      // that's read and then heard of too is only decoded twice.
+      let changes = await engine.changes()
       do {
         try await self?.loadAll()
       } catch {
         self?.phase = .failed(error.localizedDescription)
         return
       }
-      await self?.run()
+      await self?.run(following: changes)
     })
   }
 
@@ -168,12 +212,9 @@ public final class Library {
     await progress.value
   }
 
-  /// Follows changes into the index and runs the sync loop.  Subscribing
-  /// only after loadAll skips the change sets loadAll has already read;
-  /// nothing else writes before the views appear.
-  private func run() async {
+  /// Follows changes into the index and runs the sync loop.
+  private func run(following stream: AsyncStream<ChangeSet>) async {
     let engine = engine
-    let stream = await engine.changes()
     tasks.append(Task { [weak self] in
       for await changeSet in stream {
         try? await self?.apply(changeSet)
@@ -201,6 +242,12 @@ public final class Library {
   /// it anyway; any other is cached.
   func file(for rendition: Rendition) async throws -> URL {
     let keep = thumbnails.wants(rendition.blobId)
+    // Asking for a download of what's here would do, but it goes through
+    // the record of every blob, to see whether the cache is over its limit,
+    // and that's too slow to do for each tile.
+    if !keep || thumbnails.has(rendition.blobId), let here = try await blobs.url(for: rendition.blobId) {
+      return here
+    }
     let url = try await blobs.download(rendition.blobId, contentType: "image/webp", pin: keep)
     if keep { thumbnails.noteFetched(rendition.blobId) }
     return url
@@ -214,18 +261,43 @@ public final class Library {
 
   // MARK: - Index
 
+  /// Shows the photos that were at the front of the stack when it was last
+  /// saved, as they are in the mirror now, until all of them are read.
+  /// Only the stack is set: the grid images to keep aren't known until
+  /// then, and settling them from this would release all the others.
+  private func loadFront() async {
+    guard let data = try? Data(contentsOf: frontFile),
+          let saved = try? JSONDecoder().decode([Int64].self, from: data) else { return }
+    front = saved.map { LocalKey($0) }
+    guard let objects = try? await engine.objects(keys: front) else { return }
+    let shown = Self.stack(of: objects.compactMap { Photo($0) })
+    if shown.isEmpty { return }
+    stack = shown
+    phase = .ready
+  }
+
+  private func saveFront() {
+    let now = stack.prefix(Self.frontCount).map(\.key)
+    guard now != front else { return }
+    front = now
+    try? JSONEncoder().encode(now.map(\.rawValue)).write(to: frontFile, options: .atomic)
+  }
+
   private func loadAll() async throws {
-    var photos: [String: Photo] = [:]
-    var albums: [String: Album] = [:]
-    for object in try await engine.objects(type: "Photo") {
-      if let p = Photo(object) { photos[p.id] = p; ids[p.key] = p.id }
-    }
-    for object in try await engine.objects(type: "Album") {
-      if let a = Album(object) { albums[a.id] = a; ids[a.key] = a.id }
-    }
-    self.photos = photos
-    self.albums = albums
+    let photos = await Self.decoded(try await engine.objects(type: "Photo")) { Photo($0) }
+    let albums = await Self.decoded(try await engine.objects(type: "Album")) { Album($0) }
+    for p in photos { ids[p.key] = p.id }
+    for a in albums { ids[a.key] = a.id }
+    self.photos = Dictionary(photos.map { ($0.id, $0) }) { $1 }
+    self.albums = Dictionary(albums.map { ($0.id, $0) }) { $1 }
     reindex()
+    isIndexed = true
+  }
+
+  /// Decodes objects off the main actor, where thousands of them would hold
+  /// up a scroll.
+  @concurrent private nonisolated static func decoded<T: Sendable>(_ objects: [SyncedObject], as decode: @Sendable (SyncedObject) -> T?) async -> [T] {
+    objects.compactMap(decode)
   }
 
   private func apply(_ changeSet: ChangeSet) async throws {
@@ -253,6 +325,7 @@ public final class Library {
   private func reindex() {
     stack = Self.stack(of: photos.values)
     albumList = Self.albumList(of: albums.values, photos: photos)
+    saveFront()
     var kept = stack
     var seen = Set(stack.map(\.id))
     for album in albumList {

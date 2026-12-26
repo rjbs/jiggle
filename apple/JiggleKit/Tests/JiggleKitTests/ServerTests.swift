@@ -11,11 +11,15 @@ import UniformTypeIdentifiers
 // serves one at http://localhost:8740.
 let testServer = ProcessInfo.processInfo.environment["JIGGLE_TEST_SERVER"].flatMap(URL.init(string:))
 
+func newDirectory() -> URL {
+  FileManager.default.temporaryDirectory.appending(path: "jigglekit-\(UUID())")
+}
+
 // openLibrary syncs a fresh mirror of the test server into a temporary
 // directory and waits for its index.
 @MainActor
-func openLibrary() async throws -> Library {
-  let dir = FileManager.default.temporaryDirectory.appending(path: "jigglekit-\(UUID())")
+func openLibrary(in directory: URL? = nil) async throws -> Library {
+  let dir = directory ?? newDirectory()
   let server = try #require(testServer)
   let library = try await Library.open(server: server, directory: dir)
   library.start()
@@ -84,6 +88,49 @@ struct LiveServer {
     let first = try #require(library.stack.first?.renditions[Thumbnails.rendition])
     let image = try #require(await library.images.image(first, maxPixels: 300))
     #expect(max(image.width, image.height) == 300)
+  }
+
+  // A library opened before opens again from what it kept, waiting for no
+  // answer: this server's address is one that never gives any.
+  @Test func openingAgainOffline() async throws {
+    let dir = newDirectory()
+    let before = try await openLibrary(in: dir)
+    try await eventually("every image kept") { before.thumbnails.present == before.thumbnails.wanted }
+    before.stop()
+
+    let silent = try #require(URL(string: "http://192.0.2.1"))
+    let started = ContinuousClock.now
+    let library = try await Library.open(server: silent, directory: dir)
+    defer { library.stop() }
+    library.start()
+    try await eventually("the front of the stack") { library.phase == .ready }
+    #expect(library.stack.map(\.id) == Array(before.stack.map(\.id).prefix(library.stack.count)))
+    let first = try #require(library.stack.first?.renditions[Thumbnails.rendition])
+    #expect(await library.images.image(first, maxPixels: 300) != nil)
+    #expect(ContinuousClock.now - started < .seconds(5))
+
+    try await eventually("the rest of the library") { library.isIndexed }
+    #expect(library.stack == before.stack)
+    #expect(library.albumList == before.albumList)
+    #expect(library.thumbnails.present == library.thumbnails.wanted)
+  }
+
+  // A library opened with an account the server no longer has says so, and
+  // then opens with the one it has.
+  @Test func accountChanged() async throws {
+    let dir = newDirectory()
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try Data("former".utf8).write(to: dir.appending(path: "account"))
+    let former = try await Library.open(server: try #require(testServer), directory: dir)
+    var changed = false
+    former.accountChanged = { changed = true }
+    former.start()
+    try await eventually("the account's change is noticed") { changed }
+    former.stop()
+
+    let library = try await openLibrary(in: dir)
+    defer { library.stop() }
+    #expect(!library.stack.isEmpty)
   }
 
   // The scratch server's albums: "Snacks" and "Vienna" are listed, newest
