@@ -201,6 +201,12 @@ public final class Library {
   /// it anyway; any other is cached.
   func file(for rendition: Rendition) async throws -> URL {
     let keep = thumbnails.wants(rendition.blobId)
+    // Asking for a download of what's here would do, but it goes through
+    // the record of every blob, to see whether the cache is over its limit,
+    // and that's too slow to do for each tile.
+    if !keep || thumbnails.has(rendition.blobId), let here = try await blobs.url(for: rendition.blobId) {
+      return here
+    }
     let url = try await blobs.download(rendition.blobId, contentType: "image/webp", pin: keep)
     if keep { thumbnails.noteFetched(rendition.blobId) }
     return url
