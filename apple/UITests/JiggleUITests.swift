@@ -294,6 +294,47 @@ final class JiggleUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Vienna"].waitForExistence(timeout: 5), "the album didn't come back")
   }
 
+  /// A photo's details link to its album: from the stack, that's opened
+  /// over the stack, and from the album itself, it's only gone back to.
+  @MainActor
+  func testAlbumLinks() throws {
+    app.tabBars.buttons["Albums"].tap()
+    albums.matching(NSPredicate(format: "label BEGINSWITH 'Vienna'")).firstMatch.tap()
+    XCTAssertTrue(app.navigationBars["Vienna"].waitForExistence(timeout: 5), "Vienna didn't open")
+    let inVienna = Set(tiles.allElementsBoundByIndex.map(photoId))
+    let first = photoId(tiles.element(boundBy: 0))
+    openAlbum("Vienna", from: first)
+    app.navigationBars["Vienna"].buttons.element(boundBy: 0).tap()
+    XCTAssertTrue(app.navigationBars["Albums"].waitForExistence(timeout: 5), "Vienna was opened over itself")
+
+    app.tabBars.buttons["Photos"].tap()
+    var found: String?
+    for _ in 0..<12 where found == nil {
+      found = tiles.allElementsBoundByIndex.first { $0.isHittable && inVienna.contains(photoId($0)) }.map(photoId)
+      if found == nil { app.swipeUp() }
+    }
+    let id = try XCTUnwrap(found, "no photo from Vienna in the stack")
+    openAlbum("Vienna", from: id)
+    sleep(1)
+    screenshot("from the stack")
+    app.navigationBars["Vienna"].buttons.element(boundBy: 0).tap()
+    checkClosed(on: id, "back from the album")
+  }
+
+  /// Opens a photo from the grid showing, and then an album from its details.
+  func openAlbum(_ title: String, from id: String, file: StaticString = #filePath, line: UInt = #line) {
+    app.buttons["tile.\(id)"].tap()
+    checkShowing(id, "the tapped photo", file: file, line: line)
+    app.buttons["viewer.details"].tap()
+    let link = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'details.album.' AND label == %@", title)).firstMatch
+    check(link, "exists == true AND hittable == true", "the link to \(title)", file: file, line: line)
+    sleep(1)
+    screenshot("link")
+    link.tap()
+    check(viewed(id), "exists == false", "after the link to \(title)", file: file, line: line)
+    XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), "\(title) didn't open", file: file, line: line)
+  }
+
   /// Searching the scratch server: "sachertorte" finds the one listed
   /// photo so titled, not the unlisted or private ones; "vienna" finds the
   /// two photos with that tag; and nonsense finds nothing.

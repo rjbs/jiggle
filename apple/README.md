@@ -44,8 +44,8 @@ A photo in the stack opens full screen; a swipe, or an arrow key, moves
 through the stack, and the back button or Escape goes back to it.  A tap
 or a click hides the controls, or shows them: the title and date, Share,
 which gives another app a JPEG with no metadata, and Details, which brings
-up what's known about the photo.  On iOS, the rest works as it does in the
-Photos app:
+up what's known about the photo, with a link to each album it's in.  On
+iOS, the rest works as it does in the Photos app:
 
 - a drag down takes the photo along with the finger, and letting go puts it
   back in its place in the grid
