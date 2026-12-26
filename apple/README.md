@@ -55,11 +55,16 @@ iOS, the rest works as it does in the Photos app:
   too tall to fit above them, and a drag down puts them away
 - a pinch or a double tap zooms into a photo, and a drag then pans it
 
+A video plays in place, with the system's controls, until it ends or is
+left.  It's streamed from the server and not kept, so it can't be played
+offline.
+
 With a TV or another display connected to an iPhone or iPad, by cable or by
 AirPlay mirroring, a photo that's open fills that display, without the
-controls, and it follows as the viewer moves.  The device doesn't sleep
-meanwhile.  Zooming in and the details stay on the device.  With no photo
-open, the display mirrors the device, as usual.
+controls.  It follows as the viewer moves, and plays the video that the
+viewer plays.  The device doesn't sleep meanwhile.  Zooming in and the
+details stay on the device.  With no photo open, the display mirrors the
+device, as usual.
 
 The app can be pointed at a server with a launch argument, `-serverURL`,
 which lands in the same `UserDefaults` key the settings write.
@@ -89,7 +94,7 @@ afterward, so the library is as it was.
     cd apple
     bin/ui-test                    # every UI test
     bin/ui-test testViewer         # some of them
-    bin/ui-test --tv testPresenting    # with a TV connected
+    bin/ui-test --tv testPresenting testVideo    # with a TV connected
 
 `bin/ui-test` prints how each test went, keeps xcodebuild's full output in
 `build/ui-test/xcodebuild.log`, and exports the screenshots to
