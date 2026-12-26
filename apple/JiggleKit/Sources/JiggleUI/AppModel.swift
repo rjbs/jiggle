@@ -58,6 +58,7 @@ public final class AppModel {
     do {
       let opened = try await Library.open(server: url, directory: Library.directory(for: url))
       if Task.isCancelled { return }
+      opened.accountChanged = { [weak self] in self?.reopen() }
       opened.start()
       library = opened
       #if os(iOS)

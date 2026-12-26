@@ -6,7 +6,9 @@ package so the two share everything they can.  It's shaped like
 
 - **JiggleKit** keeps the library: a [Jinx](https://github.com/rjbs/jinx)
   mirror of the server's Photos and Albums, and an in-memory index kept
-  current from Jinx's change stream.  It changes nothing on the server.
+  current from Jinx's change stream.  Once it has a mirror, it opens from
+  that without waiting for the server, showing the front of the stack while
+  it reads the rest.  It changes nothing on the server.
 - **JiggleUI** is the views, shared by both platforms.
 - **App/** is the entry point, and `project.yml` describes the app target
   for [XcodeGen](https://github.com/yonaskolb/XcodeGen).

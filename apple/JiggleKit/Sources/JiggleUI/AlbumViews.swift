@@ -19,7 +19,9 @@ struct AlbumList: View {
   let library: Library
 
   var body: some View {
-    if library.albumList.isEmpty {
+    if !library.isIndexed {
+      ProgressView()
+    } else if library.albumList.isEmpty {
       ContentUnavailableView("No albums", systemImage: "rectangle.stack")
     } else {
       ScrollView {
