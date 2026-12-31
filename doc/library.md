@@ -89,6 +89,36 @@ A file with no record isn't reported until it's an hour old, because the
 server puts a file in place just before recording it.  `fsck` doesn't
 report blobs that nothing uses; `expire` lists those.
 
+## Finding renditions to make again
+
+    jiggle stale --db FILE [--really]
+
+says which of the library's renditions are not what the recipes would make of
+them now, and which a recipe asks for and no photo has.  It changes nothing
+unless `--really` is given, and it's safe while the server is running.
+
+A rendition is reported for one of these reasons:
+
+| Reason | |
+|---|---|
+| `recipe changed` | It was made by an older version of a recipe that still makes it. |
+| `original changed` | It was made from an original the photo is no longer shown by. |
+| `rotation changed` | It was made before the photo's rotate changed. |
+| `missing` | A recipe asks for it and the photo does not have one. |
+| `no recipe makes it` | No recipe makes that name any more. |
+
+Each photo's rendition records the original, the recipe version and the turn
+it was made from, which is what makes this possible; nothing looked at them
+until now.  Checking that a file's bytes still match its digest is `fsck`'s
+job, not this one's.
+
+`--really` asks for each reported photo's renditions to be made again, by
+setting its `importBlobId` to the blob its own original already is — which is
+how a remake is asked for elsewhere.  The new set is made beside the old one
+and switched to in one transaction, so the site goes on publishing the old set
+until then.  A photo whose import is already under way, or one with no
+original, is left alone and counted.
+
 ## What can't be made again
 
 The database and `originals/`.  See [backup.md](backup.md).  Renditions
