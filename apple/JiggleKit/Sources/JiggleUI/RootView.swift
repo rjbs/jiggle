@@ -90,6 +90,11 @@ struct SettingsView: View {
         } footer: {
           Text(serverFieldFooter)
         }
+        Section {
+          Toggle("Show private photos", isOn: privateBinding)
+        } footer: {
+          Text("The site never publishes a private photo.  This shows them here, so a photo that will never be on the site can still be looked up and shown to someone.")
+        }
       }
       .navigationTitle("Settings")
       .toolbar {
@@ -103,6 +108,16 @@ struct SettingsView: View {
       }
     }
     .onAppear { draft = model.serverURL }
+  }
+
+  /// Binds the setting straight to the library, so that turning it on redraws
+  /// what is behind the sheet at once.  With no library open there is nothing
+  /// to show, and the binding is inert.
+  private var privateBinding: Binding<Bool> {
+    Binding(
+      get: { model.library?.showsPrivate ?? false },
+      set: { model.library?.setShowsPrivate($0) }
+    )
   }
 }
 #endif
@@ -135,6 +150,11 @@ public struct JiggleSettingsView: View {
           Button("Edit…") { editing = true }
         }
       }
+      Section {
+        Toggle("Show private photos", isOn: privateBinding)
+      } footer: {
+        Text("The site never publishes a private photo.  This shows them here, so a photo that will never be on the site can still be looked up.")
+      }
       if let failure = model.openFailure {
         Label(failure, systemImage: "wifi.exclamationmark")
           .foregroundStyle(.secondary)
@@ -145,6 +165,13 @@ public struct JiggleSettingsView: View {
     .sheet(isPresented: $editing) {
       ServerEditor(model: model)
     }
+  }
+
+  private var privateBinding: Binding<Bool> {
+    Binding(
+      get: { model.library?.showsPrivate ?? false },
+      set: { model.library?.setShowsPrivate($0) }
+    )
   }
 }
 

@@ -143,6 +143,17 @@ private struct Tile: View {
             .shadow(radius: 2)
             .padding(6)
         }
+        // A private photo is marked, so that one shown only because of the
+        // "show private photos" setting isn't mistaken for a published one.
+        // GH#46.
+        if photo.visibility == "private" {
+          Image(systemName: "eye.slash")
+            .font(.caption2)
+            .foregroundStyle(.white)
+            .shadow(radius: 2)
+            .padding(6)
+            .accessibilityLabel("Private")
+        }
       }
       .frame(width: geometry.size.width, height: geometry.size.height)
       .clipped()
@@ -161,7 +172,10 @@ private struct Tile: View {
     .onDisappear { tiles.forget(photo.id) }
     #endif
     .accessibilityElement()
-    .accessibilityLabel(photo.title.isEmpty ? (photo.kind == .video ? "Video" : "Photo") : photo.title)
+    .accessibilityLabel([
+      photo.title.isEmpty ? (photo.kind == .video ? "Video" : "Photo") : photo.title,
+      photo.visibility == "private" ? "Private" : nil,
+    ].compactMap { $0 }.joined(separator: ", "))
   }
 }
 
