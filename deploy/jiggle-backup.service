@@ -1,0 +1,44 @@
+# The backup, as the server's own unit runs it: oneshot, as the jiggle
+# user, and done.  Install as /etc/systemd/system/jiggle-backup.service
+# beside jiggle-backup.timer, which is what starts it; see
+# doc/backup.md.
+#
+# It runs `jiggle backup` on the library in /srv/jiggle, into
+# /srv/jiggle/backups, keeping the newest seven.  The interval is the
+# timer's and the seven is this file's, and together they are the answer
+# to #37's question about "enough to notice a mistake in time": seven
+# daily backups is a week of mistakes noticed within a day of being made.
+# Both numbers belong in these two files, since neither decision can be
+# made from the other.
+#
+# ProtectSystem=strict, as the server's unit has, means the whole
+# filesystem is read-only except where ReadWritePaths says otherwise, so
+# both the library and where the backups go have to be named there.
+# PrivateTmp=yes, and no Network: a backup reads one file and writes
+# another, and needs neither the network nor a writable /tmp.
+#
+# It's oneshot with Type=oneshot rather than a long-running service, so
+# systemd starts the next one only when the last has ended, and a backup
+# that takes longer than the timer's interval queues the next run instead
+# of piling up behind it.  -- 2026-12-31 Joy Ziteng
+# https://github.com/rjbs/jiggle/issues/37
+
+[Unit]
+Description=Back up the Jiggle photo library's database
+Documentation=file:/srv/jiggle/doc/backup.md
+
+[Service]
+Type=oneshot
+User=jiggle
+Group=jiggle
+ExecStart=/usr/local/bin/jiggle backup \
+  --db /srv/jiggle/jiggle.sqlite \
+  --to /srv/jiggle/backups \
+  --keep 7
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/jiggle
+PrivateTmp=yes
+

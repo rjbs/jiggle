@@ -14,8 +14,11 @@ func photo(_ id: String, visibility: String = "public", added: String? = nil) ->
 
 // checkStack checks which of some photos the stack holds, and in what
 // order.
-func checkStack(_ photos: [Photo], is expected: [String], sourceLocation: SourceLocation = #_sourceLocation) {
-  #expect(Library.stack(of: photos).map(\.id) == expected, sourceLocation: sourceLocation)
+func checkStack(_ photos: [Photo], is expected: [String], showsPrivate: Bool = false, sourceLocation: SourceLocation = #_sourceLocation) {
+  let found = showsPrivate
+    ? Library.stack(of: photos, showsPrivate: true)
+    : Library.stack(of: photos)
+  #expect(found.map(\.id) == expected, sourceLocation: sourceLocation)
 }
 
 // checkDate checks that a time the server writes reads as the given

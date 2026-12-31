@@ -24,8 +24,11 @@ With `--keep N`, all but the newest N backups in the directory are then
 removed.  Only files named as backups are counted or removed.
 
 There is no history of changes and no undo (#23), so the backups are the
-only way back from a mistake, to the time of the last one.  Run it from
-cron, as often as that should be, and keep enough of them to notice a
+only way back from a mistake, to the time of the last one.  On the host
+that runs the library, `deploy/jiggle-backup.service` and
+`deploy/jiggle-backup.timer` run it on a timer, as the `jiggle` user, and
+keep seven; see "On a timer" below.  Where it is run by hand or from cron,
+run it as often as that should be, and keep enough of them to notice a
 mistake in time.
 
 An original that nothing uses is removed after 30 days, if `jiggle expire
@@ -36,6 +39,34 @@ of the originals, if that keeps files that are gone from the library.
 To restore, stop the server (`systemctl stop jiggle`), put the backup where the database was, and
 remove the old database's `-wal` and `-shm` files if they are there.
 
+## On a timer
+
+`deploy/jiggle-backup.service` is a oneshot unit that runs the command
+above, and `deploy/jiggle-backup.timer` starts it daily at 04:00 local.
+Install them beside the server's own unit:
+
+    sudo install -m 644 deploy/jiggle-backup.{service,timer} /etc/systemd/system/
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now jiggle-backup.timer
+
+    systemctl list-timers jiggle-backup.timer   # when the next one is
+    systemctl start jiggle-backup.service       # and now, once
+    journalctl -u jiggle-backup.service         # what it did
+
+It runs as `jiggle`, which owns the library, for the reason `doc/server.md`
+gives: reading a database in WAL mode means writing its `-shm` file.  Its
+`ReadWritePaths` names the library, and the backups go inside it, so that
+`ProtectSystem=strict` doesn't leave the unit nowhere to write.
+
+It has no network and no writable `/tmp`.  A backup reads one file and
+writes another.
+
+A timer rather than a cron entry: the unit is started by systemd's clock,
+so a backup missed while the host was off is made when it comes back
+(`Persistent=yes`), rather than at whatever hour cron happened to reach.
+The timer's interval and the service's `--keep` are one decision between
+them, and both numbers are in those two files.
+
 ## The originals
 
 Everything under `originals/` in the library.  The files never change once
@@ -45,6 +76,13 @@ they're there, so any tool that copies new files will do.  A file under
 Back the database up first.  A backup of the database that knows of an
 original the other backup hasn't got is a photo that can't be restored; the
 other way around is only an unused file.
+
+Nothing in `deploy/` copies them.  A `rsync` of `originals/` to somewhere
+off the machine is what does it, and this says so rather than leaving it to
+be worked out: the units here are for the database, and the originals are a
+copying problem with their own answer.  An `rsync --ignore-existing` is the
+shape of it, since it copies new files and never overwrites, which is what
+the originals never need.
 
 ## What needn't be backed up
 

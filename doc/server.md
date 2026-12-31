@@ -108,7 +108,8 @@ So, for example:
 
     sudo -u jiggle jiggle backup --db /srv/jiggle/jiggle.sqlite --to DIR
 
-Backing up on a timer is #37.
+Backing up on a timer is `deploy/jiggle-backup.service` and its timer; see
+[backup.md](backup.md).
 
 ### Setting it up
 

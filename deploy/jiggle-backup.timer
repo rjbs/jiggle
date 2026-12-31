@@ -1,0 +1,34 @@
+# Every day at 04:00 local, back the library's database up.  Install as
+# /etc/systemd/system/jiggle-backup.timer beside jiggle-backup.service.
+#
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now jiggle-backup.timer
+#   systemctl list-timers jiggle-backup.timer
+#   journalctl -u jiggle-backup.service
+#
+# A timer, not a service with Restart=always and a sleep in it: the unit
+# is started by systemd's clock, so a backup made while the host was off
+# is made when it comes back (Persistent=yes, below), rather than being
+# whatever cron happened to run at the wrong hour.
+#
+# 04:00 is a guess at an hour the host is quiet, and it is local, not
+# UTC, so a daylight-saving change moves it by an hour rather than
+# skipping a day: OnCalendar takes local times, and systemd runs a unit
+# once per day whichever hour the clock lands on.
+#
+# RandomizedDelaySec is so that a host running several of these doesn't
+# have every timer fire at the same second.  It is deliberately not here
+# on a machine that runs only Jiggle.
+# -- 2026-12-31 Joy Ziteng https://github.com/rjbs/jiggle/issues/37
+
+[Unit]
+Description=Back up the Jiggle photo library's database daily
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Persistent=yes
+RandomizedDelaySec=15min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
