@@ -44,6 +44,11 @@ public final class Library {
   public private(set) var stack: [Photo] = []
   /// The albums the site lists, in its order; see `albumList(of:photos:)`.
   public private(set) var albumList: [Album] = []
+  /// Whether the private photos are shown too.  It is the device's own
+  /// setting, kept in the user defaults like the server URL: the site never
+  /// publishes a private photo, and this is for the owner's own phone, to dig
+  /// out a photo that will never be on the site.  See GH#46.
+  public private(set) var showsPrivate: Bool
   /// Whether everything in the mirror is in the index.  Until it is, the
   /// library may be `ready` with only the front of its stack, and no albums.
   public private(set) var isIndexed = false
@@ -83,9 +88,16 @@ public final class Library {
     self.blobs = blobs
     self.transport = transport
     self.accountId = accountId
+    self.showsPrivate = UserDefaults.standard.bool(forKey: Library.showsPrivateDefault)
     self.thumbnails = Thumbnails(blobs: blobs, file: directory.appending(path: "thumbnails.json"))
     self.images = ImageCache(library: self)
   }
+
+  /// The user defaults key the "show private photos" setting is kept under.
+  /// It is a plain key, and the default is false, so nothing is written until
+  /// the setting is turned on — as with the server URL, it is the device's own
+  /// and not the server's.
+  static let showsPrivateDefault = "showsPrivatePhotos"
 
   /// Opens the library for the server at `server`, keeping its mirror and
   /// its renditions under `directory`.
@@ -322,9 +334,19 @@ public final class Library {
   /// the album list, and so which grid images are kept.  Those are the
   /// stack's, then those of the unlisted photos in listed albums, which
   /// only an album shows.
+  /// Shows the library's private photos as well as the site's, in the stack,
+  /// in albums, and in search.  Turned off, it is exactly what the site
+  /// shows.  Kept in the user defaults, so the choice is this device's.
+  public func setShowsPrivate(_ shows: Bool) {
+    guard shows != showsPrivate else { return }
+    showsPrivate = shows
+    UserDefaults.standard.set(shows, forKey: Self.showsPrivateDefault)
+    reindex()
+  }
+
   private func reindex() {
-    stack = Self.stack(of: photos.values)
-    albumList = Self.albumList(of: albums.values, photos: photos)
+    stack = Self.stack(of: photos.values, showsPrivate: showsPrivate)
+    albumList = Self.albumList(of: albums.values, photos: photos, showsPrivate: showsPrivate)
     saveFront()
     var kept = stack
     var seen = Set(stack.map(\.id))
@@ -339,7 +361,8 @@ public final class Library {
   /// The photos that match a search: those in the stack whose title,
   /// description, or tags hold every word of `query`, ignoring case and
   /// accents, newest first.  The site searches only the photos it lists,
-  /// so an unlisted photo isn't found.
+  /// so an unlisted photo isn't found — and with `showsPrivate` set, the
+  /// private ones are found too, because they are in the stack.
   public func search(_ query: String) -> [Photo] {
     Self.search(query, in: stack)
   }
@@ -351,9 +374,10 @@ public final class Library {
   }
 
   /// An album's photos, in its order: those the site publishes, public
-  /// and unlisted, as the site's album page shows them.
+  /// and unlisted, as the site's album page shows them, and the album's
+  /// private ones too when `showsPrivate` is set.
   public func photos(of album: Album) -> [Photo] {
-    Self.photos(of: album, in: photos)
+    Self.photos(of: album, in: photos, showsPrivate: showsPrivate)
   }
 
   /// The photo that stands for an album: its cover, if that's one of the
@@ -364,7 +388,19 @@ public final class Library {
   }
 
   nonisolated static func photos(of album: Album, in photos: [String: Photo]) -> [Photo] {
-    album.photoIds.compactMap { photos[$0] }.filter(\.isPublished)
+    Self.photos(of: album, in: photos, showsPrivate: false)
+  }
+
+  /// The same, including the album's private photos when `showsPrivate` is
+  /// set.  An unlisted photo is not a private one, and the setting changes
+  /// nothing about it.
+  nonisolated static func photos(of album: Album, in photos: [String: Photo], showsPrivate: Bool) -> [Photo] {
+    let shown = album.photoIds.compactMap { photos[$0] }.filter {
+      $0.isPublished || (showsPrivate && $0.visibility == "private")
+    }
+    // The album's own order decides, and a private photo keeps the place the
+    // album gives it rather than being moved to the end.
+    return shown
   }
 
   /// The albums a photo is in, in the site's order, as the site's page for
@@ -379,7 +415,16 @@ public final class Library {
 
   /// The albums the site lists, in its order: each with a public photo.
   nonisolated static func albumList(of albums: some Sequence<Album>, photos: [String: Photo]) -> [Album] {
-    inSiteOrder(albums.filter { album in album.photoIds.contains { photos[$0]?.isPublic == true } })
+    albumList(of: albums, photos: photos, showsPrivate: false)
+  }
+
+  /// The same, listing an album that has a private photo when `showsPrivate`
+  /// is set.  An album whose photos are all private, which the site does not
+  /// list at all, is listed then.
+  nonisolated static func albumList(of albums: some Sequence<Album>, photos: [String: Photo], showsPrivate: Bool) -> [Album] {
+    inSiteOrder(albums.filter { album in
+      album.photoIds.contains { photos[$0].map { $0.isPublic || (showsPrivate && $0.visibility == "private") } == true }
+    })
   }
 
   /// Albums newest first by when they were made, those with no date last,
@@ -397,8 +442,20 @@ public final class Library {
   /// added.  Photos added together, as by one `ingest`, come out in order
   /// of id, so the order is the same every time.
   nonisolated static func stack(of photos: some Sequence<Photo>) -> [Photo] {
-    photos.filter(\.isPublic).sorted { a, b in
+    stack(of: photos, showsPrivate: false)
+  }
+
+  /// The same, with the private photos among them when `showsPrivate` is set.
+  /// A private photo is shown where the site shows nothing, so it comes last
+  /// among those added at the same moment, by id, and never ahead of a
+  /// public one.
+  nonisolated static func stack(of photos: some Sequence<Photo>, showsPrivate: Bool) -> [Photo] {
+    photos.filter { $0.isPublic || (showsPrivate && $0.visibility == "private") }.sorted { a, b in
       if a.added != b.added { return (a.added ?? .distantPast) > (b.added ?? .distantPast) }
+      // A private photo comes after a public one added at the same moment,
+      // so that the front of the stack — which is what is drawn before the
+      // rest has been read — is what the site shows.
+      if a.isPublic != b.isPublic { return a.isPublic }
       return a.id < b.id
     }
   }

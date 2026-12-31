@@ -23,13 +23,19 @@ func library(_ ids: [String]) -> [String: Photo] {
 }
 
 // checkAlbumList checks which albums are listed, and in what order.
-func checkAlbumList(_ albums: [Album], photos: [String: Photo], is expected: [String], sourceLocation: SourceLocation = #_sourceLocation) {
-  #expect(Library.albumList(of: albums, photos: photos).map(\.id) == expected, sourceLocation: sourceLocation)
+func checkAlbumList(_ albums: [Album], photos: [String: Photo], is expected: [String], showsPrivate: Bool = false, sourceLocation: SourceLocation = #_sourceLocation) {
+  let found = showsPrivate
+    ? Library.albumList(of: albums, photos: photos, showsPrivate: true)
+    : Library.albumList(of: albums, photos: photos)
+  #expect(found.map(\.id) == expected, sourceLocation: sourceLocation)
 }
 
 // checkAlbumPhotos checks which of an album's photos it shows, in order.
-func checkAlbumPhotos(_ album: Album, photos: [String: Photo], is expected: [String], sourceLocation: SourceLocation = #_sourceLocation) {
-  #expect(Library.photos(of: album, in: photos).map(\.id) == expected, sourceLocation: sourceLocation)
+func checkAlbumPhotos(_ album: Album, photos: [String: Photo], is expected: [String], showsPrivate: Bool = false, sourceLocation: SourceLocation = #_sourceLocation) {
+  let found = showsPrivate
+    ? Library.photos(of: album, in: photos, showsPrivate: true)
+    : Library.photos(of: album, in: photos)
+  #expect(found.map(\.id) == expected, sourceLocation: sourceLocation)
 }
 
 @Test func albumOrder() {
@@ -71,4 +77,54 @@ func checkAlbumsWith(_ photo: Photo, _ albums: [Album], is expected: [String], s
     album("without", "Without", created: "2025-01-01T00:00:00Z", photos: ["q"]),
     album("new", "New", created: "2026-01-01T00:00:00Z", photos: ["p"]),
   ], is: ["new", "old"])
+}
+
+// GH#46: "Show private photos". The setting adds the library's private
+// photos to the stack, the albums, and the search.  An unlisted photo is not
+// a private one, and the setting changes nothing about it.
+
+@Test func privatePhotosInTheStack() {
+  let photos = library(["pub1", "unl1", "prv1", "pnd1"])
+
+  checkStack(Array(photos.values), is: ["pub1"])
+  checkStack(Array(photos.values), is: ["pub1", "prv1"], showsPrivate: true)
+}
+
+// checkStack checks which of some photos the stack holds, and in what order.
+// It is declared in ModelTests; the same helper is used here.
+
+@Test func privatePhotosInAlbums() {
+  let photos = library(["pub1", "unl1", "prv1", "pnd1"])
+
+  // The site lists an album only when it has a public photo.
+  checkAlbumList([album("all-private", "All private", photos: ["prv1", "pnd1"])],
+                 photos: photos, is: [])
+  checkAlbumList([album("all-private", "All private", photos: ["prv1", "pnd1"])],
+                 photos: photos, is: ["all-private"], showsPrivate: true)
+
+  // An album with a public photo is listed either way, and the setting only
+  // adds the private ones to what it shows.
+  checkAlbumPhotos(album("a", "A", photos: ["pub1", "prv1", "unl1"]),
+                   photos: photos, is: ["pub1", "unl1"])
+  checkAlbumPhotos(album("a", "A", photos: ["pub1", "prv1", "unl1"]),
+                   photos: photos, is: ["pub1", "prv1", "unl1"], showsPrivate: true)
+}
+
+@Test func unlistedPhotosAreUnaffected() {
+  let photos = library(["unl1", "prv1"])
+  // Unlisted is shown in its albums and not in the stack, with or without
+  // the setting: it is not private.  The private one is, of course.
+  checkStack(Array(photos.values), is: [])
+  checkStack(Array(photos.values), is: ["prv1"], showsPrivate: true)
+  checkAlbumPhotos(album("a", "A", photos: ["unl1", "prv1"]), photos: photos, is: ["unl1"])
+  checkAlbumPhotos(album("a", "A", photos: ["unl1", "prv1"]), photos: photos,
+                   is: ["unl1", "prv1"], showsPrivate: true)
+}
+
+@Test func aPrivatePhotoDoesNotComeAheadOfAPublicOne() {
+  // Both added at the same moment, as one `ingest` would: the order of id
+  // decides, and a private one never precedes a public one at the same time.
+  let photos = library(["pub1", "prv1"])
+  let all = [photos["pub1"]!, photos["prv1"]!]
+  #expect(Library.stack(of: all, showsPrivate: true).map(\.id) == ["pub1", "prv1"])
 }
