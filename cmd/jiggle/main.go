@@ -1,4 +1,7 @@
-// Command jiggle is jiggle: its server and its tools.
+// Command jiggle is jiggle: its server and its tools, the ones that need
+// the library.  What a person runs away from it is in jig (#35), which
+// talks to the server over JMAP and needs none of the programs an import
+// does.
 //
 //	jiggle init --db FILE
 //	jiggle build --db FILE --library DIR --out DIR [--no-search] [--verify]
@@ -7,7 +10,6 @@
 //	jiggle expire --db FILE --library DIR [--really]
 //	jiggle fsck --db FILE --library DIR [--verify]
 //	jiggle sync --db FILE --site DIR [--to rsync|bunny] [--dry-run] [--purge-all]
-//	jiggle ingest [--url URL] [--no-wait] [--discard-failed] FILE-OR-DIR...
 package main
 
 import (
@@ -36,8 +38,6 @@ func main() {
 		err = runExpire(ctx, os.Args[2:])
 	case "fsck":
 		err = runFsck(ctx, os.Args[2:])
-	case "ingest":
-		err = runIngest(ctx, os.Args[2:])
 	case "serve":
 		err = runServe(ctx, os.Args[2:])
 	default:
@@ -50,7 +50,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: jiggle init|build|serve|backup|expire|fsck|sync|ingest [options]; jiggle COMMAND -h for options")
+	fmt.Fprintln(os.Stderr, "usage: jiggle init|build|serve|backup|expire|fsck|sync [options]; jiggle COMMAND -h for options")
 	os.Exit(2)
 }
 

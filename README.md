@@ -3,12 +3,13 @@
 Jiggle keeps a library of photos and short videos, and publishes it as a
 static web site.  It was written to replace Flickr.
 
-It is one program, `jiggle`, written in Go, with these parts:
+It is two programs, written in Go, divided by who runs them (#35):
+
+**`jiggle`**, which needs the library, and so runs on the library's host:
 
 - **`serve`** serves the library over JMAP, and serves an editor, which is
   a web page and a JMAP client like any other.  The library is a SQLite
   database and a directory of files.  It runs as a service, under systemd.
-- **`ingest`** adds photos, by uploading them to the server.
 - **`build`** builds the site: a page for each photo, albums, tags, an
   archive by date, a map, search, and a feed.
 - **`sync`** publishes the built site, to a Bunny storage zone or to a web
@@ -16,11 +17,23 @@ It is one program, `jiggle`, written in Go, with these parts:
 - **`backup`** makes a safe copy of the database.
 - **`expire`** removes files that no photo has used for 30 days.
 - **`fsck`** checks the library's files against the database.
+- **`init`** makes an empty database.
 
-`jiggle COMMAND -h` lists a command's options.
+**`jig`**, which is a JMAP client and nothing else, so runs anywhere the
+photos are, as whoever is adding them:
+
+- **`ingest`** adds photos, by uploading them to the server.
+
+A test in `cmd/jig` says so: the client's packages are checked against the
+server's, so a new command of it can't quietly reach into the database or
+pull in the programs an import needs.  It's about a tenth the size of
+`jiggle`, which is mostly the tailnet.
+
+`jiggle COMMAND -h` and `jig COMMAND -h` list a command's options.
 
     make install    # builds jiggle into ~/bin
-    make deploy     # installs it as the service, on the library's host
+    make client     # builds jig into ~/bin
+    make deploy     # installs jiggle as the service, on the library's host
     make test
 
 ## Documentation
@@ -29,7 +42,7 @@ It is one program, `jiggle`, written in Go, with these parts:
 - [doc/library.md](doc/library.md): what a library is on disk
 - [doc/types.md](doc/types.md): the JMAP types and methods, Photo and Album
 - [doc/server.md](doc/server.md): running the server, and as a service
-- [doc/ingest.md](doc/ingest.md): adding photos
+- [doc/ingest.md](doc/ingest.md): adding photos, with `jig`
 - [doc/publishing.md](doc/publishing.md): building and syncing the site
 - [doc/backup.md](doc/backup.md): backing up, and restoring
 - [apple/README.md](apple/README.md): the app for iOS and macOS

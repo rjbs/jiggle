@@ -1,12 +1,18 @@
 # Adding photos
 
-    jiggle ingest [--url URL] [--no-wait] [--discard-failed] FILE-OR-DIR...
+    jig ingest [--url URL] [--no-wait] [--discard-failed] FILE-OR-DIR...
 
-`ingest` is a client of a running `jiggle serve`: it uploads files and
-calls `Photo/import` (see [types.md](types.md)), as any other client could.
-It needs nothing but the server's URL, so it can run on another machine.
-The server's uploader, at `/upload/`, does the same for files dropped on
-it in a browser (see [server.md](server.md)).
+`ingest` is a command of `jig`, which is a JMAP client and nothing else
+(#35): it uploads files and calls `Photo/import` (see [types.md](types.md)),
+as any other client could.  It needs nothing but the server's URL, and
+none of the programs an import does, so it can run on another machine, or
+be installed with `go install github.com/rjbs/jiggle/cmd/jig@latest`.  The
+server's uploader, at `/upload/`, does the same for files dropped on it in
+a browser (see [server.md](server.md)).
+
+Everything that needs the library — `serve`, `build`, `sync`, `backup`,
+`expire`, `fsck` — is in `jiggle`, on the library's host.  A test in
+`cmd/jig` says the two stay divided.
 
 The server is at `--url`, or at `JIGGLE_URL` in the environment, or at
 `http://localhost:8739`, where `serve` listens if it's told nothing.  From
@@ -43,8 +49,8 @@ and tries the import first; only when the server answers `blobNotFound`
 does it upload.  Ingesting a whole card again, or again after an
 interruption, sends only what's new.
 
-An upload is one POST, and can't be resumed (#32).  A large video interrupted
-partway starts over.
+An upload is one POST, and can't be resumed (#32).  A large video
+interrupted halfway starts over.
 
 ## Waiting
 

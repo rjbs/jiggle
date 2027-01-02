@@ -38,7 +38,7 @@ The Mac app has one window, Window → Jiggle or ⌘0.  The photos, the
 albums, and search are tabs on an iPhone and a sidebar on the Mac, and
 Edit → Find (⌘F) goes to search.  On iOS, Send Photos, the arrow
 beside Settings, sends photos from the photo library to the server, as
-`jiggle ingest` does, and then can delete from the iPhone those the server
+`jig ingest` does, and then can delete from the iPhone those the server
 has imported.  Each server's library is kept in its own directory under
 Application Support, so changing the server keeps the old copy.
 

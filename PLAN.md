@@ -241,9 +241,14 @@ stylesheet change is one upload, not a change to every page.
 
 ## Ingest
 
-`jiggle ingest <dir>` uploads each file to the server and imports it
-(#28; see `doc/ingest.md`).  The server keeps the original, reads its facts
+`jig ingest <dir>` uploads each file to the server and imports it (#28;
+see `doc/ingest.md`).  The server keeps the original, reads its facts
 (date, offset, GPS, dimensions), and makes its derivatives.
+
+`ingest` is in `jig`, a JMAP client and nothing else, and not in `jiggle`
+(#35): the division by who runs a command is real, and a separate binary
+says so.  It has no database, no library, and none of the programs an
+import needs, so it's about a tenth the size of the server.
 
 Policies:
 
@@ -355,7 +360,7 @@ Nothing authenticates a request on the plain listener, which is why it
 listens on localhost alone by default.  Other machines reach the server on
 the tailnet, where it admits only the logins it's told to.
 
-**The import helper** is `jiggle ingest DIR`, which ends by giving the
+**The import helper** is `jig ingest DIR`, which ends by giving the
 editor's URL for everything pending.  The usual source is a directory filled
 by Image Capture from the phone and pruned by hand, so still photos (JPEG
 today, since the phone is in compatibility mode; perhaps HEIC later) and

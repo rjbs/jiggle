@@ -11,11 +11,12 @@ imprint's style guide, which every Semiotic Systems site shares:
 
 @../semiotic-imprint/STYLE.md
 
-Jiggle is one Go program.  It was a Perl program first, which
-kept a library as TOML files; that was deleted on 2026-11-23, and is in
-the history before the commit "Delete Perl jiggle".  Comments that say
-something is done "as Perl jiggle did" explain why the site's bytes are
-what they are: a page that comes out differently is uploaded again.
+Jiggle is two Go programs, `jiggle` and `jig`, below.  It was a Perl
+program first, which kept a library as TOML files; that was deleted on
+2026-11-23, and is in the history before the commit "Delete Perl jiggle".
+Comments that say something is done "as Perl jiggle did" explain why the
+site's bytes are what they are: a page that comes out differently is
+uploaded again.
 
 ## Where work is tracked
 
@@ -52,6 +53,18 @@ what they are: a page that comes out differently is uploaded again.
 `internal/store/store.go` has the schema as a list of migrations.  There
 is a real database now, so **never edit a migration that exists; append
 one.**
+
+## Two programs
+
+`jiggle` is the server and the tools that need the library; `jig` is the
+JMAP client, and nothing else (#35).  They're divided by who runs them:
+the one runs on the library's host, the other anywhere the photos are.
+
+`cmd/jig/jig_test.go` says so, and fails if a client command reaches into
+`internal/store` or pulls in `internal/derive`, which is what runs vips.
+Adding a command to `jig` means adding a file in `cmd/jig` and an entry in
+its `commands` map; if it needs the library, it belongs in `jiggle`
+instead.
 
 ## What it needs
 

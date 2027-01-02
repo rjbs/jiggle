@@ -20,7 +20,7 @@ import (
 func runIngest(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("ingest", flag.ExitOnError)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: jiggle ingest [options] FILE-OR-DIR...")
+		fmt.Fprintln(fs.Output(), "usage: jig ingest [options] FILE-OR-DIR...")
 		fs.PrintDefaults()
 	}
 	at := os.Getenv("JIGGLE_URL")
